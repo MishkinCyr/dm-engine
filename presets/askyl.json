@@ -147,78 +147,78 @@
       "name": "Bag of Holding",
       "qty": 1,
       "where": "held by her captors",
-      "note": "its contents are listed under its own heading"
+      "note": "its contents are listed under its own heading; wherever the bag is, they are"
     },
     {
       "name": "Masterwork smith's tools",
       "qty": 1,
-      "where": "Bag of Holding (held by her captors)",
+      "where": "Bag of Holding",
       "note": "travelling set: hammers, tongs, files, punches, fist-sized anvil"
     },
     {
       "name": "Masterwork thieves' tools",
       "qty": 1,
-      "where": "Bag of Holding (held by her captors)",
+      "where": "Bag of Holding",
       "note": ""
     },
     {
       "name": "Calligrapher's inks, quills, spell-ink",
       "qty": 1,
-      "where": "Bag of Holding (held by her captors)",
+      "where": "Bag of Holding",
       "note": ""
     },
     {
       "name": "Ornate stone-and-metal lockbox",
       "qty": 1,
-      "where": "Bag of Holding (held by her captors)",
+      "where": "Bag of Holding",
       "note": "400 gp; focus for Summon Construct"
     },
     {
       "name": "Gold dust (50 gp)",
       "qty": 1,
-      "where": "Bag of Holding (held by her captors)",
+      "where": "Bag of Holding",
       "note": "two castings of Arcane Lock"
     },
     {
       "name": "Powdered diamond (200 gp)",
       "qty": 1,
-      "where": "Bag of Holding (held by her captors)",
+      "where": "Bag of Holding",
       "note": "one casting of Glyph of Warding"
     },
     {
       "name": "Steel bars",
       "qty": 1,
-      "where": "Bag of Holding (held by her captors)",
+      "where": "Bag of Holding",
       "note": "10 lb"
     },
     {
       "name": "Silver wire",
       "qty": 1,
-      "where": "Bag of Holding (held by her captors)",
+      "where": "Bag of Holding",
       "note": "1 lb"
     },
     {
       "name": "Mithral",
       "qty": 1,
-      "where": "Bag of Holding (held by her captors)",
+      "where": "Bag of Holding",
       "note": "1 lb"
     },
     {
       "name": "The black-stone setting",
       "qty": 1,
-      "where": "Bag of Holding (held by her captors)",
+      "where": "Bag of Holding",
       "note": "unfinished ring setting, no stone"
     },
     {
       "name": "Potion of Healing",
       "qty": 1,
-      "where": "Bag of Holding (held by her captors)",
+      "where": "Bag of Holding",
       "note": ""
     },
     {
       "name": "Whetstone, oil, rags, tinderbox, 50 ft silk rope",
       "qty": 1,
-      "where": "Bag of Holding (held by her captors)",
+      "where": "Bag of Holding",
       "note": ""
     }
   ],
@@ -447,5 +447,273 @@
     "label": "Askyl in Menzoberranzan",
     "setting": "Menzoberranzan and the surrounding Underdark, Forgotten Realms, 1480s DR: a drow city of matriarchal houses, Lolth's temple, and Sorcere. Grimdark political fantasy.",
     "frontTarget": 5
+  },
+  "opening": {
+    "title": "THE RAID",
+    "tables": [
+      {
+        "key": "Raid: raiders",
+        "die": 10,
+        "rows": {
+          "1": {
+            "text": "SORCERE'S MASTERS, a quiet faculty purge. His research broke Sorcere's own law; they erased him to bury it. They want to study her, then decide: asset or disposal. Held in a warded cell beneath Tier Breche, logged as \"specimen.\" Blades and spellbook in a junior master's study. Talkers: no. Door out: the junior master, Tazzir Vlondril, wants her knowledge for his own rise and will smuggle her out as his \"assistant,\" a male name over her work.",
+            "location": "A warded cell beneath Tier Breche (Sorcere), logged as \"specimen\"",
+            "danger": 3,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "Tazzir Vlondril's study, Sorcere"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "Tazzir Vlondril's study, Sorcere"
+              }
+            ]
+          },
+          "2": {
+            "text": "ARACH-TINILITH, a high priestess's inquisitors. A rumour of a male binding a drow woman: blasphemy. They want her as witness against him, and as a heresy in her own right. Held in a temple holding cell; questioned, not yet tortured. Blades held as evidence; spellbook under seal. Talkers: yes. Door out: Mistress Ilharess Szorrin offers a temple craftswoman's licence and protection if she testifies and never casts openly again. A rival priestess offers quieter terms.",
+            "location": "A holding cell in Arach-Tinilith, the temple of Lolth",
+            "danger": 3,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "Arach-Tinilith, held as evidence"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "Arach-Tinilith, under temple seal"
+              }
+            ]
+          },
+          "3": {
+            "text": "BREGAN D'AERTHE, hired. A client paid for his notes; she was not in the contract. They want to sell her, or to sign her. Held in a comfortable locked safehouse in the Braeryn, run by the lieutenant Kalannar Vrell, polite and patient. Blades in his keeping; spellbook already shown to a buyer. Talkers: yes, to buyers. Door out: a contract: work off her \"rescue fee\" and walk out a free agent with mercenary protection and a debt. The most freedom on this table, and the most expensive.",
+            "location": "A locked Bregan D'aerthe safehouse in the Braeryn",
+            "danger": 3,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "Kalannar Vrell's keeping (Bregan D'aerthe safehouse)"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "with Kalannar Vrell, already shown to a buyer"
+              }
+            ]
+          },
+          "4": {
+            "text": "HOUSE BAENRE, the First House. He was useful to them, then a liability. They want to own her. Held in a guest suite in the Baenre compound: silk, guards, poison-testers. Blades and spellbook in a house wizard's vault. Talkers: no. Door out: a minor Baenre cousin offers adoption as a lesser daughter for her skills: status, protection, a leash with a name on it.",
+            "location": "A guest suite in the Baenre compound, Qu'ellarz'orl",
+            "danger": 2,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "a House Baenre wizard's vault"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "a House Baenre wizard's vault"
+              }
+            ]
+          },
+          "5": {
+            "text": "HOUSE BARRISON DEL'ARMGO, the warrior house. They raided for his weapon-work and found the smith who made it. They want a weaponsmith for their soldiery. Held at the house forge, bound by contract and a collar of sentries. Blades on the weaponmaster's rack; spellbook ignored in a strongbox, which they underrate. Talkers: yes, among soldiers. Door out: Weaponmaster Uthegental's successor respects skill: a commission done well, or a blade proven in the yard, earns standing and slack.",
+            "location": "The forge of House Barrison Del'Armgo, Qu'ellarz'orl",
+            "danger": 2,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "the Barrison Del'Armgo weaponmaster's rack"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "a Barrison Del'Armgo strongbox"
+              }
+            ]
+          },
+          "6": {
+            "text": "HOUSE FAEN TLABBAR, an ambitious great house. The matron collects secrets to climb. They want a secret weapon: an arcane woman to bargain with the temple or to blackmail Sorcere. Held in a hidden room in a daughter's wing. Blades and spellbook in the daughter's keeping. Talkers: no. Door out: the daughter, Sabrae Tlabbar, wants a weapon of her own for a quiet coup, and will trade freedom of movement for loyalty.",
+            "location": "A hidden room in a daughter's wing of House Faen Tlabbar, Qu'ellarz'orl",
+            "danger": 2,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "Sabrae Tlabbar's keeping (House Faen Tlabbar)"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "Sabrae Tlabbar's keeping (House Faen Tlabbar)"
+              }
+            ]
+          },
+          "7": {
+            "text": "A MINOR HOUSE that got lucky. A strike at a rival's mage that went far better than planned. They are frightened of what they hold and want to trade her for leverage. Held in a cramped, poorly guarded cellar in House Olvaerin. Blades kept carelessly; the spellbook is already promised to a buyer. Talkers: yes, they leak. Door out: they can be bargained with or escaped easily, but the bigger houses will learn she exists from the noise.",
+            "location": "A cramped cellar in House Olvaerin",
+            "danger": 3,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "House Olvaerin, kept carelessly"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "House Olvaerin, promised to a buyer"
+              }
+            ]
+          },
+          "8": {
+            "text": "A RIVAL MAGE, alone: Master Ilphrin Vaelzaer. A feud of decades; he wanted the master's work and found its best result. He wants to learn what the experiment did, and believes it works best with her consent. Held in his own tower as an unbound \"guest\" with a locked door and courteous meals. Blades and spellbook open on his desk. Talkers: no. Door out: he negotiates: research for freedom, by contract. His tower is the opposite of the old one, and that may be its own trap.",
+            "location": "Master Ilphrin Vaelzaer's tower, a guest room with a locked door",
+            "danger": 2,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "open on Ilphrin Vaelzaer's desk"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "open on Ilphrin Vaelzaer's desk"
+              }
+            ]
+          },
+          "9": {
+            "text": "THE MASKED LORD'S FAITHFUL, Vhaeraun's cult. They killed him for serving the temple's order, or for refusing theirs. They want a symbol: proof the temple's order is a lie. She wakes in a hidden shrine below the Braeryn. Blades and spellbook offered back freely as a gesture. Talkers: yes, carefully. Door out: join them, a hunted brotherhood that would make her a banner, or slip away. Being seen with them is the deadliest thing on this table.",
+            "location": "A hidden shrine of Vhaeraun below the Braeryn",
+            "danger": 3,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "beside her, offered back"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "beside her, offered back"
+              }
+            ]
+          },
+          "10": {
+            "text": "EILISTRAEE'S FAITHFUL, a tiny Dark Maiden cell. They hunt those who enslave drow; they heard a woman was held. They want to free her, and hope she will come to the surface with them. Not held: a hidden refuge in the tunnels below Donigarten. She can leave, but leaving exposes them. Blades and spellbook returned. Talkers: no. Door out: the road to the surface. Staying in the city means keeping their secret.",
+            "location": "A hidden refuge of Eilistraee's faithful in the tunnels below Donigarten",
+            "danger": 3,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "beside her, returned"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "beside her, returned"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "key": "Raid: master's fate",
+        "die": 6,
+        "rows": {
+          "1-2": "Dead. The raiders hold the body, or what is left of it.",
+          "3-4": "Fled through a prepared contingency. Alive, location unknown, and he knows she survived.",
+          "5": "Alive and held by the raiders somewhere else; they keep her as evidence against him. (The raiders hold him: their door out changes accordingly.)",
+          "6": "Unknown even to the raiders: an empty study and a cold teleportation circle. No body."
+        }
+      },
+      {
+        "key": "Raid: who he was",
+        "die": 6,
+        "rows": {
+          "1": "A Sorcere master of a middling house, publicly respectable.",
+          "2": "A male wizard of a great house, his matron's tool and confidant.",
+          "3": "The last mage of a house destroyed before her memory begins: a survivor in hiding.",
+          "4": "A houseless mage kept by a patron matron who sanctioned the work.",
+          "5": "A former Bregan D'aerthe mage who left the band with secrets.",
+          "6": "A renegade who studied under Sorcere a century ago and was believed dead."
+        }
+      },
+      {
+        "key": "Raid: his aim",
+        "die": 4,
+        "rows": {
+          "1": "Longevity. She was the test of a ritual to slow age, meant for himself. It failed; her slow ageing was a side effect he could never reproduce.",
+          "2": "A guard who cannot betray: obedience bound into flesh and talent.",
+          "3": "A vessel. She was meant to carry something (a binding, a spell, a mind), and it never took.",
+          "4": "A commission. Someone paid for her, and that someone is alive and wants their property."
+        }
+      },
+      {
+        "key": "Raid: her blood",
+        "die": 6,
+        "rows": {
+          "1": "A living minor house that recorded her as dead long ago and would rather she stayed that way.",
+          "2": "A middling house that sold her to him, and kept the price.",
+          "3": "A house destroyed before her memory begins; she may be its last blood.",
+          "4": "A bastard line of a great house, never acknowledged.",
+          "5": "A house that still looks for a lost daughter, and has the wrong idea of what she became.",
+          "6": "A line erased from every record; someone with power made sure no one remembers it existed."
+        }
+      }
+    ],
+    "ask": [
+      "Your one job from it: choose his magic's scent (a school and scent that fit who he was and his aim, plus one note under it she can't name) and record it with dm_truth, key \"Raid: his scent\". Then run the Scene Check and narrate her waking."
+    ]
   }
 }

@@ -3,7 +3,7 @@
 Game state, DM tools, paper-sheet popups, and a world that moves on its own, for long-running solo D&D campaigns.
 
 - **State lives in the chat.** Every change is snapshotted onto a chat message, so swipes, deletes, and branches always match the story.
-- **The DM changes state with tools** (function calling): scene and time, HP and conditions, limited uses, inventory and coin, spells, people, clocks and threats, hidden truths (write-once), World Fronts, and combat.
+- **The DM changes state with silent tools** (function calling: one request per turn; the DM writes the reply, then records): scene and time, HP and conditions, limited uses, inventory and coin, spells, people, clocks and threats, hidden truths (write-once), World Fronts, and combat.
 - **The DM reads state automatically**: a campaign record near the top of the chat (cache-friendly) and a short CURRENT STATE block just before the newest message.
 - **You open it when you need it**: icons by the chat box (📜 sheet, ✨ spells & uses, 👥 people, 🌍 world, 🎲 menu). Every popup has ✏️ Edit.
 - **Spells**: the full 2024 free-rules spell list (SRD 5.2, 339 spells) to pick from, plus your own custom spells and house-ruled versions of any spell. The DM gets the rules text of the spells your character knows.

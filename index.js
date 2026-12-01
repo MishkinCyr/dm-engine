@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.2.3';
+const VERSION = '0.3.0';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -267,6 +267,15 @@ function buildNowText() {
         for (const f of c.foes || []) L.push(`Foe: ${f.name} | ${f.role || ''} | HP ${f.hp}/${f.hpMax} | ${f.stats || ''}${f.conditions ? ' | ' + f.conditions : ''} | acted: ${f.acted ? 'yes' : 'no'}`);
         if (c.positions) L.push(`Positions: ${c.positions}`);
     }
+    if (narrateOnly) L.push('THIS TURN IS ALREADY RECORDED (see the changes below). Your tools are off for this one reply: just write it, from the decisions those changes show.');
+    if (S.meta.opening?.pending) {
+        L.push('OPENING — the engine has rolled the campaign\'s opening and set the place. Don\'t roll it again:');
+        for (const l of S.meta.opening.lines) L.push(`- ${l}`);
+    }
+    if (S.meta.toolErrors?.length) {
+        L.push('YOUR LAST RECORDING HAD ERRORS (nothing else from it was lost). Fix them with the tools this turn:');
+        for (const e of S.meta.toolErrors) L.push(`- ${e}`);
+    }
     const nd = S.meta.newDay;
     if (nd && nd.day === sc.day) {
         L.push(`NEW DAY — Day ${nd.day}: the engine has made today's world rolls. Use them; don't reroll:`);
@@ -473,7 +482,7 @@ const TOOLS = [
     {
         name: 'dm_scene',
         displayName: 'Scene',
-        description: 'Update the scene: day, watch (1-6), location, danger (1-5), mode (Settlement or Wilderness), chaos (3-9), tension (0-6), weapons (what the PC has drawn), renown and standing (standing = with the people of the current place), travel (Wilderness only: destination and miles, pace, weather, rations, water), encounter (a built but not yet started encounter: name | Threat | composition | Edge | goal; empty string to clear). Advancing the day makes the engine roll that day\'s world dice (Chaos, World Fronts, Town Event, World Knocks) and return them: use those results. Send only the fields that change.',
+        description: 'Update the scene: day, watch (1-6), location, danger (1-5), mode (Settlement or Wilderness), chaos (3-9), tension (0-6), weapons (what the PC has drawn), renown and standing (standing = with the people of the current place), travel (Wilderness only: destination and miles, pace, weather, rations, water), encounter (a built but not yet started encounter: name | Threat | composition | Edge | goal; empty string to clear). Advancing the day makes the engine roll that day\'s world dice (Chaos, World Fronts, Town Event, World Knocks); they appear in CURRENT STATE next reply. Send only the fields that change.',
         properties: {
             day: { type: 'integer' }, watch: { type: 'integer' }, location: { type: 'string' }, danger: { type: 'integer' },
             mode: { type: 'string', enum: ['Settlement', 'Wilderness'] }, chaos: { type: 'integer' }, tension: { type: 'integer' },
@@ -805,14 +814,64 @@ function registerTools() {
             displayName: t.displayName,
             description: t.description,
             parameters: { $schema: 'http://json-schema.org/draft-04/schema#', type: 'object', properties: t.properties, required: t.required },
-            action: async (args) => {
-                const result = t.action(args || {});
-                updateInjections();
-                return result;
-            },
+            action: async (args) => runTool(t, args),
             formatMessage: () => '',
-            shouldRegister: () => !!S,
+            shouldRegister: () => !!S && !narrateOnly,
+            // Silent: no follow-up generation. The DM writes the reply first and records at the end,
+            // so each turn is one request, and the tool chatter never fills the chat.
+            stealth: true,
         });
+    }
+}
+
+let batch = null; // { errors: [], timer }
+let narrateOnly = false; // tools are off for one follow-up reply
+
+/** Run one DM tool call. Errors are collected and shown to the DM in CURRENT STATE next turn. */
+function runTool(t, args) {
+    if (!batch) {
+        batch = { errors: [], timer: null };
+        if (S) { S.meta.toolErrors = []; S.meta.opening = S.meta.opening ? { ...S.meta.opening, pending: false } : S.meta.opening; }
+    }
+    let result;
+    try {
+        result = t.action(args || {});
+    } catch (e) {
+        const msg = `${t.name} ${JSON.stringify(args || {})}: ${e.message}`;
+        batch.errors.push(msg);
+        if (S) S.meta.toolErrors = [...batch.errors];
+        result = `Error: ${e.message}`;
+    }
+    clearTimeout(batch.timer);
+    batch.timer = setTimeout(afterTools, 400);
+    updateInjections();
+    return result;
+}
+
+/** After a batch of silent tool calls: save the state on the DM's reply, and make sure a reply exists. */
+async function afterTools() {
+    const b = batch; batch = null;
+    if (!S || !b) return;
+    const c = ctx();
+    if (b.errors.length) toast(`The DM's record had ${b.errors.length} problem(s); the DM will see them next turn. ${b.errors[0]}`, 'warning');
+    let last = c.chat[c.chat.length - 1];
+    const isReply = last && !last.is_user && !last.is_system;
+    if (isReply) {
+        stampMessage(last);
+        await c.saveChat();
+        updateInjections();
+    }
+    // The DM recorded changes but wrote no reply: ask for the reply now, with the tools switched off.
+    const empty = !isReply || !String(last.mes || '').replace(/<[^>]+>/g, '').trim();
+    if (empty) {
+        if (isReply && typeof c.deleteLastMessage === 'function') await c.deleteLastMessage();
+        const recorded = S.ledger.slice(-12).map((e) => e.t).join('; ');
+        await postNote(`📝 <b>Recorded:</b> ${esc(recorded)}`);
+        narrateOnly = true;
+        updateInjections();
+        setTimeout(async () => {
+            try { await c.generate('normal'); } catch (e) { console.error('[DM Engine] follow-up failed', e); } finally { narrateOnly = false; updateInjections(); }
+        }, 600);
     }
 }
 
@@ -1295,9 +1354,36 @@ async function loadPreset(file) {
     return res.json();
 }
 
+/**
+ * A preset may carry an opening: tables the engine rolls once at Setup.
+ * { title, intro, tables: [{ key, die, rows: { "1": "text" | { text, location, danger, gear: { items: [...], where } [] } } }], ask: [lines for the DM] }
+ */
+function rollOpening(op) {
+    const lines = [];
+    for (const t of op.tables || []) {
+        const roll = d(t.die);
+        let row = null;
+        for (const [k, v] of Object.entries(t.rows)) {
+            const [lo, hi] = k.split('-').map(Number);
+            if (roll >= lo && roll <= (hi || lo)) { row = v; break; }
+        }
+        if (!row) continue;
+        const r = typeof row === 'string' ? { text: row } : row;
+        S.truths.push({ key: t.key, text: `${r.text} [d${t.die} ${roll}]`, day: S.scene.day });
+        lines.push(`${t.key}: ${r.text}`);
+        if (r.location) { S.scene.location = r.location; if (r.danger) S.scene.danger = r.danger; }
+        for (const g of r.gear || []) {
+            for (const name of g.items) { const it = S.items.find((i) => norm(i.name) === norm(name)); if (it) it.where = g.where; }
+        }
+    }
+    S.meta.opening = { pending: true, lines: [...(op.ask || []), `Where she wakes: ${S.scene.location} (Danger ${S.scene.danger}). Her held gear is already where the result puts it.`, 'The results above are recorded as Truths (DM only). Reveal them only through play.'] };
+    ledger(`${op.title || 'Opening'} rolled by the engine`);
+}
+
 async function startCampaign(obj, label) {
     const c = ctx();
     S = hydrate(obj);
+    if (obj.opening) rollOpening(obj.opening);
     S.meta.label = label || S.meta.label;
     S.meta.worldText = '';
     refreshWorld();
