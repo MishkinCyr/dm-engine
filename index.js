@@ -5,7 +5,7 @@
 const MODULE = 'dm_engine';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
-const VERSION = '0.1.1';
+const VERSION = '0.1.2';
 const LEDGER_KEEP = 80;
 const WORLD_REFRESH_AFTER = 12; // pending changes before the world block is rebuilt
 
@@ -27,7 +27,7 @@ function blankState() {
         scene: { day: 1, watch: 1, location: '', danger: 1, mode: 'Settlement', chaos: 5, tension: 0, weapons: 'none', renown: 0, standing: 0, travel: '', encounter: '' },
         pc: { name: ctx().name1 || 'PC', hp: 1, hpMax: 1, temp: 0, conditions: [], exhaustion: 0, deathSaves: { s: 0, f: 0 } },
         res: {},          // key -> { label, cur, max, reset: 'short'|'long'|'none' }
-        items: [],        // { name, qty, where, note, attuned }
+        items: [],        // { name, qty, where, note }
         coin: { pp: 0, gp: 0, sp: 0, cp: 0 },
         spells: { book: [], prepared: [] },
         notes: { pursuits: [], debts: [], injuries: [] },
@@ -109,7 +109,7 @@ function groupItems() {
 }
 
 function itemText(it) {
-    return `${it.qty > 1 ? it.qty + '× ' : ''}${it.name}${it.attuned ? ' (attuned)' : ''}${it.note ? ' — ' + it.note : ''}`;
+    return `${it.qty > 1 ? it.qty + '× ' : ''}${it.name}${it.note ? ' — ' + it.note : ''}`;
 }
 
 function buildWorldText() {
@@ -347,11 +347,11 @@ const TOOLS = [
     {
         name: 'dm_item',
         displayName: 'Inventory',
-        description: 'Change the PC\'s possessions. action: add, remove, move (change where it is), or edit (note/attuned). where: "worn", "carried", "Bag of Holding", or a place such as "held by House Baenre (vault)". coin: change money, e.g. {"gp": 50} or {"sp": -12}. Record every item gained, lost, given, stolen, or moved.',
+        description: 'Change the PC\'s possessions. action: add, remove, move (change where it is), or edit (note). where: "worn", "carried", "Bag of Holding", or a place such as "held by House Baenre (vault)". coin: change money, e.g. {"gp": 50} or {"sp": -12}. Record every item gained, lost, given, stolen, or moved.',
         properties: {
             action: { type: 'string', enum: ['add', 'remove', 'move', 'edit', 'coin'] },
             name: { type: 'string' }, qty: { type: 'integer' }, where: { type: 'string' }, new_where: { type: 'string' },
-            note: { type: 'string' }, attuned: { type: 'boolean' },
+            note: { type: 'string' },
             coin: { type: 'object', properties: { pp: { type: 'integer' }, gp: { type: 'integer' }, sp: { type: 'integer' }, cp: { type: 'integer' } } },
             reason: { type: 'string' },
         },
@@ -375,7 +375,7 @@ const TOOLS = [
                 const where = a.where || 'carried';
                 const ex = S.items.find((i) => norm(i.name) === norm(a.name) && norm(i.where) === norm(where));
                 if (ex) ex.qty = (ex.qty || 1) + (a.qty || 1);
-                else S.items.push({ name: a.name, qty: a.qty || 1, where, note: a.note || '', attuned: !!a.attuned });
+                else S.items.push({ name: a.name, qty: a.qty || 1, where, note: a.note || '' });
                 ledger(`Gained ${a.qty > 1 ? a.qty + '× ' : ''}${a.name} → ${where}${why}`);
                 return `Added ${a.name} (${where}).`;
             }
@@ -397,8 +397,7 @@ const TOOLS = [
             }
             if (a.action === 'edit') {
                 if (a.note !== undefined) it.note = a.note;
-                if (a.attuned !== undefined) it.attuned = a.attuned;
-                ledger(`${it.name} updated${a.note ? ': ' + a.note : ''}${a.attuned !== undefined ? (a.attuned ? ' (attuned)' : ' (unattuned)') : ''}${why}`);
+                ledger(`${it.name} updated${a.note ? ': ' + a.note : ''}${why}`);
                 return `${it.name} updated.`;
             }
             throw new Error('Unknown action.');
@@ -596,7 +595,7 @@ async function showSheet() {
     const groups = groupItems();
     for (const w of Object.keys(groups)) {
         h += `<h3>${esc(w)}</h3><table>`;
-        for (const it of groups[w]) h += `<tr><td>${it.qty > 1 ? it.qty + '× ' : ''}<b>${esc(it.name)}</b>${it.attuned ? ' <span class="dme-pill">attuned</span>' : ''}</td><td class="dme-muted">${esc(it.note)}</td></tr>`;
+        for (const it of groups[w]) h += `<tr><td>${it.qty > 1 ? it.qty + '× ' : ''}<b>${esc(it.name)}</b></td><td class="dme-muted">${esc(it.note)}</td></tr>`;
         h += '</table>';
     }
     if (!S.items.length) h += '<p class="dme-muted">No items.</p>';
