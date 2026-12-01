@@ -111,134 +111,115 @@
       "name": "Violet Scarf",
       "qty": 1,
       "where": "worn",
-      "note": "Cloak of Elvenkind, reskinned: raised over head and face, advantage on Stealth, disadvantage on Perception to see her",
-      "attuned": true
+      "note": "Cloak of Elvenkind, reskinned: raised over head and face, advantage on Stealth, disadvantage on Perception to see her"
     },
     {
       "name": "Amulet of Nondetection",
       "qty": 1,
       "where": "worn",
-      "note": "under her collar; hidden from divination and scrying",
-      "attuned": false
+      "note": "under her collar; hidden from divination and scrying"
     },
     {
       "name": "Tower clothes",
       "qty": 1,
       "where": "worn",
-      "note": "black halter with silver clasp, crossed belts with empty sheaths, bracers, silver earrings",
-      "attuned": false
+      "note": "black halter with silver clasp, crossed belts with empty sheaths, bracers, silver earrings"
     },
     {
       "name": "Scimitar +1",
       "qty": 1,
       "where": "held by her captors",
-      "note": "her own make; mastery Nick",
-      "attuned": false
+      "note": "her own make; mastery Nick"
     },
     {
       "name": "Shortsword +1",
       "qty": 1,
       "where": "held by her captors",
-      "note": "her own make; mastery Vex",
-      "attuned": false
+      "note": "her own make; mastery Vex"
     },
     {
       "name": "Spellbook",
       "qty": 1,
       "where": "held by her captors",
-      "note": "in her own hand, 21 spells",
-      "attuned": false
+      "note": "in her own hand, 21 spells"
     },
     {
       "name": "Bag of Holding",
       "qty": 1,
       "where": "held by her captors",
-      "note": "its contents are listed under its own heading",
-      "attuned": false
+      "note": "its contents are listed under its own heading"
     },
     {
       "name": "Masterwork smith's tools",
       "qty": 1,
       "where": "Bag of Holding (held by her captors)",
-      "note": "travelling set: hammers, tongs, files, punches, fist-sized anvil",
-      "attuned": false
+      "note": "travelling set: hammers, tongs, files, punches, fist-sized anvil"
     },
     {
       "name": "Masterwork thieves' tools",
       "qty": 1,
       "where": "Bag of Holding (held by her captors)",
-      "note": "",
-      "attuned": false
+      "note": ""
     },
     {
       "name": "Calligrapher's inks, quills, spell-ink",
       "qty": 1,
       "where": "Bag of Holding (held by her captors)",
-      "note": "",
-      "attuned": false
+      "note": ""
     },
     {
       "name": "Ornate stone-and-metal lockbox",
       "qty": 1,
       "where": "Bag of Holding (held by her captors)",
-      "note": "400 gp; focus for Summon Construct",
-      "attuned": false
+      "note": "400 gp; focus for Summon Construct"
     },
     {
       "name": "Gold dust (50 gp)",
       "qty": 1,
       "where": "Bag of Holding (held by her captors)",
-      "note": "two castings of Arcane Lock",
-      "attuned": false
+      "note": "two castings of Arcane Lock"
     },
     {
       "name": "Powdered diamond (200 gp)",
       "qty": 1,
       "where": "Bag of Holding (held by her captors)",
-      "note": "one casting of Glyph of Warding",
-      "attuned": false
+      "note": "one casting of Glyph of Warding"
     },
     {
       "name": "Steel bars",
       "qty": 1,
       "where": "Bag of Holding (held by her captors)",
-      "note": "10 lb",
-      "attuned": false
+      "note": "10 lb"
     },
     {
       "name": "Silver wire",
       "qty": 1,
       "where": "Bag of Holding (held by her captors)",
-      "note": "1 lb",
-      "attuned": false
+      "note": "1 lb"
     },
     {
       "name": "Mithral",
       "qty": 1,
       "where": "Bag of Holding (held by her captors)",
-      "note": "1 lb",
-      "attuned": false
+      "note": "1 lb"
     },
     {
       "name": "The black-stone setting",
       "qty": 1,
       "where": "Bag of Holding (held by her captors)",
-      "note": "unfinished ring setting, no stone",
-      "attuned": false
+      "note": "unfinished ring setting, no stone"
     },
     {
       "name": "Potion of Healing",
       "qty": 1,
       "where": "Bag of Holding (held by her captors)",
-      "note": "",
-      "attuned": false
+      "note": ""
     },
     {
       "name": "Whetstone, oil, rags, tinderbox, 50 ft silk rope",
       "qty": 1,
       "where": "Bag of Holding (held by her captors)",
-      "note": "",
-      "attuned": false
+      "note": ""
     }
   ],
   "coin": {
