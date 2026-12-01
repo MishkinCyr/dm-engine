@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.2.1';
+const VERSION = '0.2.2';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -1456,7 +1456,7 @@ function addQuickIcons() {
     if (!host || document.getElementById('dme_quick_sheet')) return;
     const icons = [
         ['dme_quick_sheet', 'fa-scroll', 'Character sheet', showSheet],
-        ['dme_quick_spells', 'fa-wand-sparkles', 'Spells & uses', showSpells],
+        ['dme_quick_spells', 'fa-book-open', 'Spells & uses', showSpells],
         ['dme_quick_people', 'fa-users', 'People', showPeople],
         ['dme_quick_world', 'fa-earth-americas', 'World', showWorld],
         ['dme_quick_menu', 'fa-dice-d20', 'DM Engine menu', openHub],
@@ -1468,6 +1468,7 @@ function addQuickIcons() {
         el.title = title;
         el.tabIndex = 0;
         el.addEventListener('click', () => fn());
+        el.style.order = '30';
         host.appendChild(el);
     }
 }
