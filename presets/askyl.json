@@ -7,7 +7,12 @@
     "danger": 3,
     "mode": "Settlement",
     "chaos": 5,
-    "tension": 1
+    "tension": 1,
+    "weapons": "none (both blades held by her captors)",
+    "renown": 0,
+    "standing": 0,
+    "travel": "",
+    "encounter": ""
   },
   "pc": {
     "name": "Askyl",

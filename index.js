@@ -5,7 +5,7 @@
 const MODULE = 'dm_engine';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const LEDGER_KEEP = 80;
 const WORLD_REFRESH_AFTER = 12; // pending changes before the world block is rebuilt
 
@@ -24,7 +24,7 @@ function blankState() {
     return {
         v: 1,
         meta: { seq: 0, worldSeq: 0, worldText: '', created: new Date().toISOString() },
-        scene: { day: 1, watch: 1, location: '', danger: 1, mode: 'Settlement', chaos: 5, tension: 0 },
+        scene: { day: 1, watch: 1, location: '', danger: 1, mode: 'Settlement', chaos: 5, tension: 0, weapons: 'none', renown: 0, standing: 0, travel: '', encounter: '' },
         pc: { name: ctx().name1 || 'PC', hp: 1, hpMax: 1, temp: 0, conditions: [], exhaustion: 0, deathSaves: { s: 0, f: 0 } },
         res: {},          // key -> { label, cur, max, reset: 'short'|'long'|'none' }
         items: [],        // { name, qty, where, note, attuned }
@@ -170,6 +170,9 @@ function buildNowText() {
     const sc = S.scene;
     L.push('[CURRENT STATE — live values from the DM Engine. They are true; do not contradict them. When something changes, call the matching dm_ tool.]');
     L.push(`Day ${sc.day}, Watch ${sc.watch}/6 | ${sc.location || 'location unset'} (Danger ${sc.danger}) | Mode: ${sc.mode} | Chaos ${sc.chaos} | Tension ${sc.tension}`);
+    L.push(`Weapons drawn: ${sc.weapons || 'none'} | Renown ${sc.renown || 0} | Standing here ${sc.standing || 0}`);
+    if (sc.mode === 'Wilderness' && sc.travel) L.push(`Travel: ${sc.travel}`);
+    if (sc.encounter) L.push(`Encounter (built, not started): ${sc.encounter}`);
     const pc = S.pc;
     L.push(`${pc.name}: HP ${pc.hp}/${pc.hpMax}${pc.temp ? ` (+${pc.temp} temp)` : ''} | Conditions: ${pc.conditions.join(', ') || 'none'} | Exhaustion ${pc.exhaustion}${pc.hp <= 0 ? ` | Death saves ${pc.deathSaves.s}S/${pc.deathSaves.f}F` : ''}`);
     const res = Object.values(S.res);
@@ -255,18 +258,20 @@ const TOOLS = [
     {
         name: 'dm_scene',
         displayName: 'Scene',
-        description: 'Update the scene: day, watch (1-6), location, danger (1-5), mode (Settlement or Wilderness), chaos (3-9), tension (0-6). Call when the party moves, time passes, or these values change. Send only the fields that change.',
+        description: 'Update the scene: day, watch (1-6), location, danger (1-5), mode (Settlement or Wilderness), chaos (3-9), tension (0-6), weapons (what the PC has drawn), renown and standing (standing = with the people of the current place), travel (Wilderness only: destination and miles, pace, weather, rations, water), encounter (a built but not yet started encounter: name | Threat | composition | Edge | goal; empty string to clear). Call when the party moves, time passes, or these values change. Send only the fields that change.',
         properties: {
             day: { type: 'integer' }, watch: { type: 'integer' }, location: { type: 'string' }, danger: { type: 'integer' },
             mode: { type: 'string', enum: ['Settlement', 'Wilderness'] }, chaos: { type: 'integer' }, tension: { type: 'integer' },
+            weapons: { type: 'string' }, renown: { type: 'integer' }, standing: { type: 'integer' }, travel: { type: 'string' }, encounter: { type: 'string' },
         },
         required: [],
         action: (a) => {
             needState();
             const changed = [];
             const prevLoc = S.scene.location; const prevDay = S.scene.day;
-            for (const k of ['day', 'watch', 'location', 'danger', 'mode', 'chaos', 'tension']) {
-                if (a[k] !== undefined && a[k] !== null && a[k] !== '') { S.scene[k] = a[k]; changed.push(`${k} ${a[k]}`); }
+            for (const k of ['day', 'watch', 'location', 'danger', 'mode', 'chaos', 'tension', 'weapons', 'renown', 'standing', 'travel', 'encounter']) {
+                const clearable = k === 'travel' || k === 'encounter';
+                if (a[k] !== undefined && a[k] !== null && (a[k] !== '' || clearable)) { S.scene[k] = a[k]; changed.push(`${k} ${a[k] === '' ? '(cleared)' : a[k]}`); }
             }
             if (!changed.length) return 'No change.';
             ledger(`Scene: ${changed.join(', ')}`);
@@ -628,7 +633,7 @@ async function showPeople() {
 async function showWorld() {
     if (!S) return noCampaign();
     const sc = S.scene;
-    let h = `<h3>Now</h3><p>Day ${sc.day}, Watch ${sc.watch}/6 · ${esc(sc.location)} (Danger ${sc.danger}) · ${esc(sc.mode)} · Chaos ${sc.chaos} · Tension ${sc.tension}</p>`;
+    let h = `<h3>Now</h3><p>Day ${sc.day}, Watch ${sc.watch}/6 · ${esc(sc.location)} (Danger ${sc.danger}) · ${esc(sc.mode)}<br>Renown ${sc.renown || 0} · Standing here ${sc.standing || 0}${sc.mode === 'Wilderness' && sc.travel ? '<br>' + esc(sc.travel) : ''}</p>`;
     h += '<h3>What the city knows</h3>';
     const active = S.fronts.filter((f) => f.status !== 'closed' && f.clock > 0);
     if (!active.length) h += '<p class="dme-muted">Nothing stirring that anyone talks about yet.</p>';
@@ -777,6 +782,27 @@ function addMenuButton() {
     if (menu) menu.appendChild(el);
 }
 
+function addQuickIcons() {
+    const host = document.getElementById('leftSendForm');
+    if (!host || document.getElementById('dme_quick_sheet')) return;
+    const icons = [
+        ['dme_quick_sheet', 'fa-scroll', 'Character sheet', showSheet],
+        ['dme_quick_spells', 'fa-wand-sparkles', 'Spells & uses', showSpells],
+        ['dme_quick_people', 'fa-users', 'People', showPeople],
+        ['dme_quick_world', 'fa-earth-americas', 'World', showWorld],
+        ['dme_quick_menu', 'fa-dice-d20', 'DM Engine menu', openHub],
+    ];
+    for (const [id, icon, title, fn] of icons) {
+        const el = document.createElement('div');
+        el.id = id;
+        el.className = `fa-solid ${icon} interactable dme-quick`;
+        el.title = title;
+        el.tabIndex = 0;
+        el.addEventListener('click', () => fn());
+        host.appendChild(el);
+    }
+}
+
 function registerCommands() {
     const c = ctx();
     if (!c.SlashCommandParser || !c.SlashCommand) return;
@@ -822,6 +848,7 @@ jQuery(async () => {
     registerTools();
     registerCommands();
     addMenuButton();
+    addQuickIcons();
     c.eventSource.on(ev.CHAT_CHANGED, onChatChanged);
     c.eventSource.on(ev.MESSAGE_DELETED, onChatChanged);
     c.eventSource.on(ev.MESSAGE_SWIPED, onChatChanged);

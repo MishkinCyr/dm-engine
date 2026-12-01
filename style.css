@@ -10,3 +10,6 @@
 .dme-hub { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
 .dme-hub .menu_button { width: 100%; padding: 10px; white-space: nowrap; }
 .dme-warn { border: 1px solid #b44; padding: 6px 10px; border-radius: 6px; margin-bottom: 8px; }
+
+.dme-quick { opacity: 0.7; }
+.dme-quick:hover { opacity: 1; }
