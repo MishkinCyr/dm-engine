@@ -1,46 +1,119 @@
-// DM Engine — game state, DM tools, and paper-sheet popups for SillyTavern.
-// State lives in the chat: each state change attaches a snapshot to a chat message,
+// DM Engine — game state, DM tools, paper-sheet popups, and a world that moves, for SillyTavern.
+// State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const MODULE = 'dm_engine';
+const VERSION = '0.2.0';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
-const VERSION = '0.1.2';
 const LEDGER_KEEP = 80;
-const WORLD_REFRESH_AFTER = 12; // pending changes before the world block is rebuilt
+const WORLD_REFRESH_AFTER = 12;   // pending changes before the campaign record is rebuilt
+const FRONT_TARGET = 5;           // the world grows new Fronts until this many are active
+const SYNC_MESSAGES = 12;
 
 /** @type {any} live state for the open chat, or null if the chat has no campaign */
 let S = null;
 let dirty = false;
+let busy = false;                 // a background AI job (front spawn, sync, setup) is running
 
 const ctx = () => SillyTavern.getContext();
 const clone = (o) => (o === undefined || o === null ? o : structuredClone(o));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = (s) => String(s ?? '').trim().toLowerCase();
+const d = (n) => Math.floor(Math.random() * n) + 1;
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const toast = (msg, kind = 'info') => (globalThis.toastr ? toastr[kind](msg, 'DM Engine') : console.log('[DM Engine]', msg));
+
+// ---------------------------------------------------------------- spell library
+
+/** lowercase name -> spell { n, l, s, t, r, c, d, conc, rit, cl, desc, hi } */
+let LIB = new Map();
+const SPELL_ALIASES = { "leomund's tiny hut": 'tiny hut', "tenser's floating disk": 'floating disk', "mordenkainen's sword": 'arcane sword', "otiluke's resilient sphere": 'resilient sphere', "bigby's hand": 'arcane hand', "rary's telepathic bond": 'telepathic bond', "evard's black tentacles": 'black tentacles', "melf's acid arrow": 'acid arrow', "tasha's hideous laughter": 'hideous laughter', "nystul's magic aura": "arcanist's magic aura", "leomund's secret chest": 'secret chest', "mordenkainen's private sanctum": 'private sanctum', "mordenkainen's faithful hound": 'faithful hound', "drawmij's instant summons": 'instant summons', "otto's irresistible dance": 'irresistible dance' };
+
+function cleanSpellName(name) {
+    return String(name ?? '').replace(/\*/g, '').replace(/\s*\((R|ritual)\)\s*$/i, '').trim();
+}
+function spellKey(name) {
+    const k = norm(cleanSpellName(name));
+    return SPELL_ALIASES[k] || k;
+}
+/** Custom entries (including house-ruled overrides) win over the library. */
+function findSpell(name, custom = S?.spells?.custom) {
+    const k = spellKey(name);
+    return (custom && custom[k]) || LIB.get(k) || null;
+}
+function canonicalSpellName(name, custom) {
+    return findSpell(name, custom)?.n || cleanSpellName(name);
+}
+async function loadLibrary() {
+    try {
+        const res = await fetch(new URL('./data/spells-srd52.json', import.meta.url));
+        const json = await res.json();
+        LIB = new Map(json.spells.map((s) => [norm(s.n), s]));
+    } catch (e) {
+        console.error('[DM Engine] spell library failed to load', e);
+    }
+}
+const levelName = (l) => (l === 0 ? 'Cantrip' : `${l}${['th', 'st', 'nd', 'rd'][l] || 'th'}-level`);
+function spellLine(name, brief = false) {
+    const sp = findSpell(name);
+    if (!sp) return `${cleanSpellName(name)} (no text on file)`;
+    const tags = [sp.conc ? 'Concentration' : '', sp.rit ? 'Ritual' : ''].filter(Boolean).join(', ');
+    const head = `${sp.n} (${levelName(sp.l)} ${sp.s}; ${sp.t}; ${sp.r}; ${sp.c}; ${sp.d}${tags ? '; ' + tags : ''})`;
+    return brief ? head : `${head}: ${sp.desc}${sp.hi ? ' Higher levels: ' + sp.hi : ''}`;
+}
+function makeCustom(v) {
+    return { n: String(v.n || '').trim(), l: Number(v.l) || 0, s: v.s || '', t: v.t || '', r: v.r || '', c: v.c || '', d: v.d || '', conc: !!v.conc, rit: !!v.rit, desc: v.desc || '', hi: v.hi || '', custom: true };
+}
 
 // ---------------------------------------------------------------- state basics
 
 function blankState() {
     return {
-        v: 1,
-        meta: { seq: 0, worldSeq: 0, worldText: '', created: new Date().toISOString() },
+        v: 2,
+        meta: { seq: 0, worldSeq: 0, worldText: '', created: new Date().toISOString(), label: '', setting: '', frontTarget: FRONT_TARGET, nextFrontId: 1, newDay: null, spawnPending: false },
         scene: { day: 1, watch: 1, location: '', danger: 1, mode: 'Settlement', chaos: 5, tension: 0, weapons: 'none', renown: 0, standing: 0, travel: '', encounter: '' },
         pc: { name: ctx().name1 || 'PC', hp: 1, hpMax: 1, temp: 0, conditions: [], exhaustion: 0, deathSaves: { s: 0, f: 0 } },
         res: {},          // key -> { label, cur, max, reset: 'short'|'long'|'none' }
         items: [],        // { name, qty, where, note }
         coin: { pp: 0, gp: 0, sp: 0, cp: 0 },
-        spells: { book: [], prepared: [] },
+        spells: { cantrips: [], book: [], prepared: [], innate: [], prepMax: 0, custom: {} },
         notes: { pursuits: [], debts: [], injuries: [] },
-        people: {},       // name -> { attitude, bond, wants, notes, lastSeen, present, companion, hp, hpMax }
-        fronts: [],       // { id, name, clock, max, status, region, scale, threat, publicFace, truth, stages, nextMove, hooks, branches, ending }
-        clocks: [],       // { name, cur, max, stage, notes }
+        people: {},       // name -> { attitude, bond, wants, notes, lastSeen, present, companion, hp, hpMax, mood, position }
+        fronts: [],       // { id, name, clock, max, status, region, scale, threat, publicFace, truth, stages, nextMove, hooks, branches, ending, born, seed }
+        clocks: [],       // { name, cur, max, stage }
         threats: [],      // { text, seen }
         recent: { encounters: [], twists: [] },
         truths: [],       // { key, text, day } write-once
-        log: [],          // { day, text } world history
-        combat: null,     // { round, order: [{ name, init }], foes: [ {...} ], positions }
+        log: [],          // { day, text } public world history
+        combat: null,
         ledger: [],       // { seq, day, t }
     };
+}
+
+function hydrate(obj) {
+    const base = blankState();
+    const s = { ...base, ...obj };
+    for (const k of ['meta', 'scene', 'pc', 'coin', 'spells', 'notes', 'recent']) s[k] = { ...base[k], ...(obj[k] || {}) };
+    s.pc.deathSaves = { s: 0, f: 0, ...(s.pc.deathSaves || {}) };
+    s.pc.conditions = Array.isArray(s.pc.conditions) ? s.pc.conditions : [];
+    const res = {};
+    const srcRes = Array.isArray(s.res) ? Object.fromEntries(s.res.map((r, i) => [i, r])) : (s.res || {});
+    for (const [k, r] of Object.entries(srcRes)) {
+        const label = r.label || k;
+        res[norm(label)] = { label, cur: Number(r.cur ?? r.max ?? 0), max: Number(r.max ?? 0), reset: ['short', 'long', 'none'].includes(r.reset) ? r.reset : 'long' };
+    }
+    s.res = res;
+    s.items = (s.items || []).map((i) => ({ name: String(i.name || '?'), qty: Number(i.qty || 1), where: String(i.where || 'carried'), note: String(i.note || '') }));
+    const sp = s.spells;
+    const custom = {};
+    for (const [k, v] of Object.entries(sp.custom || {})) { const c = makeCustom({ n: k, ...v }); custom[spellKey(c.n)] = c; }
+    sp.custom = custom;
+    for (const k of ['cantrips', 'book', 'prepared', 'innate']) sp[k] = [...new Set((Array.isArray(sp[k]) ? sp[k] : []).map((n) => canonicalSpellName(n, custom)))];
+    for (const n of [...sp.book]) { const f = findSpell(n, custom); if (f && f.l === 0) { sp.book.splice(sp.book.indexOf(n), 1); if (!sp.cantrips.includes(n)) sp.cantrips.push(n); } }
+    s.people = s.people || {};
+    s.fronts = (s.fronts || []).map((f, i) => ({ id: f.id ?? i + 1, clock: 0, max: 8, status: 'active', ...f }));
+    s.meta.nextFrontId = Math.max(s.meta.nextFrontId || 1, ...s.fronts.map((f) => Number(f.id) + 1));
+    return s;
 }
 
 function ledger(t) {
@@ -57,10 +130,10 @@ function loadStateFromChat({ excludeLast = false } = {}) {
     const end = excludeLast ? chat.length - 2 : chat.length - 1;
     for (let i = end; i >= 0; i--) {
         const snap = chat[i]?.extra?.dme;
-        if (snap) { S = clone(snap); dirty = false; return; }
+        if (snap) { S = hydrate(clone(snap)); dirty = false; return; }
     }
     const base = ctx().chatMetadata?.dme_base;
-    S = base ? clone(base) : null;
+    S = base ? hydrate(clone(base)) : null;
     dirty = false;
 }
 
@@ -77,14 +150,14 @@ function stampMessage(mes) {
 }
 
 /** Post a small note in the chat (hidden from the AI) that carries the new state. */
-async function postNote(text) {
+async function postNote(html) {
     const c = ctx();
     const message = {
         name: 'DM Engine',
         is_system: true,
         is_user: false,
         send_date: c.humanizedDateTime ? c.humanizedDateTime() : new Date().toISOString(),
-        mes: text,
+        mes: html,
         extra: { isSmallSys: true },
     };
     stampMessage(message);
@@ -98,34 +171,40 @@ async function postNote(text) {
 
 const fmtRes = (r) => `${r.label} ${r.cur}/${r.max}`;
 const coinText = () => ['pp', 'gp', 'sp', 'cp'].filter((k) => S.coin[k]).map((k) => `${S.coin[k]} ${k}`).join(', ') || 'none';
+const activeFronts = () => S.fronts.filter((f) => f.status !== 'closed');
 
 function groupItems() {
     const groups = {};
-    for (const it of S.items) {
-        const w = it.where || 'carried';
-        (groups[w] = groups[w] || []).push(it);
-    }
+    for (const it of S.items) (groups[it.where || 'carried'] = groups[it.where || 'carried'] || []).push(it);
     return groups;
 }
-
-function itemText(it) {
-    return `${it.qty > 1 ? it.qty + '× ' : ''}${it.name}${it.note ? ' — ' + it.note : ''}`;
-}
+const itemText = (it) => `${it.qty > 1 ? it.qty + '× ' : ''}${it.name}${it.note ? ' — ' + it.note : ''}`;
 
 function buildWorldText() {
     const L = [];
-    L.push('[DM ENGINE — CAMPAIGN RECORD. True as of the last refresh; anything newer is under "Changes since" in CURRENT STATE. DM-only facts included: never reveal them except through what the PC earns in play. Change any of this only with your dm_ tools.]');
+    L.push('[DM ENGINE — CAMPAIGN RECORD. True as of the last refresh; anything newer is under "Changes since" in CURRENT STATE. Includes DM-only facts: never reveal them except through what the PC earns in play. Change any of this only with your dm_ tools.]');
+    if (S.meta.setting) L.push(`Setting: ${S.meta.setting}`);
     L.push('');
-    L.push(`${S.pc.name.toUpperCase()}'S SHEET`);
+    L.push(`${S.pc.name.toUpperCase()}'S POSSESSIONS`);
     const groups = groupItems();
     for (const w of Object.keys(groups)) L.push(`${w}: ${groups[w].map(itemText).join('; ')}`);
     if (!S.items.length) L.push('Items: none');
     L.push(`Coin: ${coinText()}`);
-    L.push(`Spellbook: ${S.spells.book.join(', ') || 'none'}`);
-    L.push(`Prepared: ${S.spells.prepared.join(', ') || 'none'}`);
     if (S.notes.injuries.length) L.push(`Lasting injuries: ${S.notes.injuries.join('; ')}`);
     if (S.notes.debts.length) L.push(`Debts, favours, promises: ${S.notes.debts.join('; ')}`);
     if (S.notes.pursuits.length) L.push(`Pursuits: ${S.notes.pursuits.join('; ')}`);
+    const sp = S.spells;
+    if (sp.cantrips.length || sp.book.length || sp.innate.length) {
+        L.push('');
+        L.push(`SPELLS (prepared: ${sp.prepared.length}${sp.prepMax ? '/' + sp.prepMax : ''}). Every spell ${S.pc.name} can cast, with its rules. These texts are the rules in this campaign:`);
+        if (sp.cantrips.length) { L.push('Cantrips:'); for (const n of sp.cantrips) L.push(`- ${spellLine(n)}`); }
+        if (sp.innate.length) { L.push('Innate (their uses are under Uses):'); for (const n of sp.innate) L.push(`- ${spellLine(n)}`); }
+        if (sp.book.length) {
+            L.push('Spellbook ([P] = prepared today, full rules; rituals can be cast from the book unprepared, full rules; others listed briefly until prepared):');
+            const sorted = [...sp.book].sort((a, b) => (findSpell(a)?.l ?? 9) - (findSpell(b)?.l ?? 9));
+            for (const n of sorted) { const p = sp.prepared.includes(n); L.push(`- ${p ? '[P] ' : ''}${spellLine(n, !p && !findSpell(n)?.rit)}`); }
+        }
+    }
     L.push('');
     const people = Object.entries(S.people);
     L.push('PEOPLE');
@@ -134,33 +213,32 @@ function buildWorldText() {
         L.push(`${n}${p.companion ? ' (companion)' : ''} — ${p.attitude || 'unknown'}${p.bond ? ` — Bond ${p.bond}/5` : ''}${p.wants ? ` — wants: ${p.wants}` : ''}${p.notes ? ` — ${p.notes}` : ''}${p.lastSeen ? ` — last seen Day ${p.lastSeen}` : ''}`);
     }
     L.push('');
-    const active = S.fronts.filter((f) => f.status !== 'closed');
-    L.push('WORLD FRONTS');
-    if (!active.length) L.push('none active');
-    for (const f of active) {
-        L.push(`#${f.id} ${f.name} ${f.clock}/${f.max || 8} (${f.status || 'active'}) | ${f.region || ''} | Threat ${f.threat || '?'}`);
+    L.push('WORLD FRONTS (run by the engine; you push them only by the PC\'s deeds)');
+    if (!activeFronts().length) L.push('none active yet');
+    for (const f of activeFronts()) {
+        L.push(`#${f.id} ${f.name} ${f.clock}/${f.max || 8} | ${f.region || ''} | ${f.scale || ''} | Threat ${f.threat || '?'}`);
         if (f.publicFace) L.push(`  Public face: ${f.publicFace}`);
         if (f.truth) L.push(`  TRUTH (hidden): ${f.truth}`);
         if (f.stages) L.push(`  Stages: ${f.stages}`);
         if (f.nextMove) L.push(`  Next move if ignored: ${f.nextMove}`);
         if (f.hooks) L.push(`  Hooks: ${f.hooks}`);
         if (f.branches) L.push(`  Branches: ${f.branches}`);
-        if (f.ending) L.push(`  Ignored ending: ${f.ending}`);
+        if (f.ending) L.push(`  Ending if ignored: ${f.ending}`);
     }
     const closed = S.fronts.filter((f) => f.status === 'closed');
-    if (closed.length) L.push(`Closed fronts: ${closed.map((f) => f.name).join(', ')}`);
+    if (closed.length) L.push(`Ended fronts (their endings stand): ${closed.map((f) => `${f.name} — ${f.outcome || f.ending || 'ended'}`).join(' | ')}`);
     L.push('');
     if (S.clocks.length) L.push(`CLOCKS: ${S.clocks.map((c) => `${c.name} ${c.cur}/${c.max}${c.stage ? ' (' + c.stage + ')' : ''}`).join(' | ')}`);
     if (S.threats.length) L.push(`OPEN THREATS: ${S.threats.map((t) => `${t.text} (seen ${t.seen}×)`).join(' | ')}`);
     L.push(`RECENT ENCOUNTERS: ${S.recent.encounters.join(' | ') || 'none'} | RECENT TWISTS: ${S.recent.twists.join(' | ') || 'none'}`);
     L.push('');
-    L.push('TRUTHS (rolled once; never reroll or change)');
+    L.push('TRUTHS (rolled or decided once; never reroll or change)');
     if (!S.truths.length) L.push('none recorded');
     for (const t of S.truths) L.push(`${t.key}: ${t.text}`);
     if (S.log.length) {
         L.push('');
         L.push('WORLD LOG (recent)');
-        for (const e of S.log.slice(-10)) L.push(`Day ${e.day}: ${e.text}`);
+        for (const e of S.log.slice(-12)) L.push(`Day ${e.day}: ${e.text}`);
     }
     return L.join('\n');
 }
@@ -177,15 +255,22 @@ function buildNowText() {
     L.push(`${pc.name}: HP ${pc.hp}/${pc.hpMax}${pc.temp ? ` (+${pc.temp} temp)` : ''} | Conditions: ${pc.conditions.join(', ') || 'none'} | Exhaustion ${pc.exhaustion}${pc.hp <= 0 ? ` | Death saves ${pc.deathSaves.s}S/${pc.deathSaves.f}F` : ''}`);
     const res = Object.values(S.res);
     if (res.length) L.push(`Uses: ${res.map(fmtRes).join(' | ')}`);
-    const present = Object.entries(S.people).filter(([, p]) => p.present);
-    if (present.length) L.push(`Present: ${present.map(([n, p]) => `${n} (${p.attitude || '?'}${p.hp !== undefined ? `, HP ${p.hp}/${p.hpMax}` : ''})`).join(', ')}`);
-    const comps = Object.entries(S.people).filter(([, p]) => p.companion);
-    for (const [n, p] of comps) L.push(`Companion ${n}: HP ${p.hp ?? '?'}/${p.hpMax ?? '?'} | ${p.present ? 'present' : 'not present'}${p.mood ? ` | mood: ${p.mood}` : ''}${p.wants ? ` | wants: ${p.wants}` : ''}${p.position ? ` | ${p.position}` : ''}`);
+    if (S.spells.prepared.length) L.push(`Prepared: ${S.spells.prepared.join(', ')}`);
+    const present = Object.entries(S.people).filter(([, p]) => p.present && !p.companion);
+    if (present.length) L.push(`Present: ${present.map(([n, p]) => `${n} (${p.attitude || '?'}${p.hp !== undefined && p.hpMax ? `, HP ${p.hp}/${p.hpMax}` : ''})`).join(', ')}`);
+    for (const [n, p] of Object.entries(S.people).filter(([, p]) => p.companion)) {
+        L.push(`Companion ${n}: HP ${p.hp ?? '?'}/${p.hpMax ?? '?'} | ${p.present ? 'present' : 'not present'}${p.mood ? ` | mood: ${p.mood}` : ''}${p.position ? ` | ${p.position}` : ''}`);
+    }
     if (S.combat) {
         const c = S.combat;
         L.push(`COMBAT — Round ${c.round} | Initiative: ${(c.order || []).map((o) => `${o.name} ${o.init}`).join(', ')}`);
         for (const f of c.foes || []) L.push(`Foe: ${f.name} | ${f.role || ''} | HP ${f.hp}/${f.hpMax} | ${f.stats || ''}${f.conditions ? ' | ' + f.conditions : ''} | acted: ${f.acted ? 'yes' : 'no'}`);
         if (c.positions) L.push(`Positions: ${c.positions}`);
+    }
+    const nd = S.meta.newDay;
+    if (nd && nd.day === sc.day) {
+        L.push(`NEW DAY — Day ${nd.day}: the engine has made today's world rolls. Use them; don't reroll:`);
+        for (const l of nd.lines) L.push(`- ${l}`);
     }
     const since = S.ledger.filter((e) => e.seq > S.meta.worldSeq);
     if (since.length) {
@@ -211,10 +296,146 @@ function updateInjections() {
         return;
     }
     if (!S.meta.worldText || S.ledger.filter((e) => e.seq > S.meta.worldSeq).length > WORLD_REFRESH_AFTER) refreshWorld();
-    // The record sits at the top of the chat history so it stays in the cached prefix.
     c.setExtensionPrompt(INJECT_WORLD, S.meta.worldText, IN_CHAT, 9999, false, SYSTEM);
-    // The live values sit just before the newest message.
     c.setExtensionPrompt(INJECT_NOW, buildNowText(), IN_CHAT, 1, false, SYSTEM);
+}
+
+// ---------------------------------------------------------------- the world: new day and fronts
+
+const KNOCK = { 1: 'want #1', 2: 'want #1', 3: 'want #2', 4: 'want #2', 5: 'want #3', 6: 'want #4 or #5', 7: 'a Cast member reaches out', 8: 'a Cast member reaches out', 9: 'a Front, as a person', 10: 'two at once' };
+
+function rollKnock() {
+    const r = d(10);
+    if (r === 6) { const x = d(6); return `6 (${x % 2 ? 'want #4' : 'want #5'})`; }
+    if (r === 10) {
+        let a = d(10); while (a === 10) a = d(10);
+        let b = d(10); while (b === 10) b = d(10);
+        return `10 (two at once, pulling in different directions: ${a} = ${KNOCK[a]}, ${b} = ${KNOCK[b]})`;
+    }
+    return `${r} (${KNOCK[r]})`;
+}
+
+/** Advance one day: the script rolls the world's dice. Returns lines for the DM. */
+function advanceDay() {
+    S.scene.day += 1;
+    S.scene.watch = 1;
+    S.scene.chaos = Math.min(9, (S.scene.chaos || 5) + 1);
+    const lines = [`Chaos +1 → ${S.scene.chaos}.`];
+    const act = activeFronts();
+    if (act.length) {
+        const r = d(12);
+        if (r <= act.length) {
+            const f = act[r - 1];
+            f.clock = Math.min(f.max || 8, f.clock + 1);
+            lines.push(`World Front tick (d12 ${r}): ${f.name} → ${f.clock}/${f.max || 8}. Its next move lands today: ${f.nextMove || 'per its stages'}. Then write its following move with dm_world front (next_move).`);
+            S.log.push({ day: S.scene.day, text: `${f.name} grows (${f.clock}/${f.max || 8}).` });
+            if (f.clock >= (f.max || 8)) {
+                f.status = 'closed';
+                f.outcome = f.ending || 'its ending lands';
+                lines.push(`${f.name} is FULL: its ending lands today and the world stays changed: ${f.ending || 'as its stages imply'}.`);
+                S.log.push({ day: S.scene.day, text: `${f.name}: it is done, and the world lives with what it became.` });
+            }
+        } else {
+            const f = pick(act);
+            lines.push(`World Front tick (d12 ${r}): no Front moves. Show one small sign of ${f.name}.`);
+        }
+    }
+    lines.push(`Town Event: d12 = ${d(12)} (in a settlement, if the campaign has a Town Event table).`);
+    lines.push(`The World Knocks: d10 = ${rollKnock()}.`);
+    if (activeFronts().length < (S.meta.frontTarget || FRONT_TARGET)) S.meta.spawnPending = true;
+    S.meta.newDay = { day: S.scene.day, lines };
+    ledger(`Day ${S.scene.day} begins`);
+    return lines;
+}
+
+const SEED = {
+    who: ['a great house or ruling family', 'a minor house or family on the rise', 'a temple faction', 'a circle of mages or scholars', 'a merchant cabal', 'a mercenary company', 'the slaves, servants, or underclass', 'a foreign power or envoy', 'a criminal guild', 'the cult of a forbidden god', 'a monster or apex predator', 'one ambitious individual', 'an exile who has come back', 'something dead that will not stay dead', 'the city\'s own works (water, food, light, walls)', 'a phenomenon of the land itself', 'an outsider: demon, devil, fey, or stranger', 'a family torn in two', 'a guild of artisans', 'a ring of informers'],
+    wants: ['power', 'revenge', 'survival', 'wealth', 'purity or faith', 'freedom', 'knowledge', 'to protect someone they love', 'a legacy', 'territory', 'to bury a secret', 'to undo something they did'],
+    means: ['murder', 'blackmail', 'law or decree', 'a marriage or alliance', 'a monopoly', 'a ritual', 'raids and open force', 'prophecy and sermon', 'theft', 'sabotage', 'debt', 'a census, a list, or a record'],
+    scale: ['a street or quarter', 'a street or quarter', 'the whole city', 'the whole city', 'the region', 'the wider world'],
+    threat: ['1-5', '1-5', '3-9', '3-9', '7-15', '12-23'],
+    words: ['abandon', 'betray', 'debt', 'mask', 'hunger', 'inheritance', 'silence', 'mirror', 'oath', 'plague', 'flood', 'ash', 'seed', 'key', 'crown', 'chains', 'song', 'rot', 'glass', 'bargain', 'heir', 'exile', 'threshold', 'ember', 'tide', 'web', 'spore', 'bone', 'ink', 'coin', 'veil', 'salt', 'iron', 'root', 'echo', 'hollow', 'twin', 'ledger', 'gift', 'wound', 'map', 'lamp', 'thorn', 'feast', 'bell', 'door', 'stair', 'ghost', 'fever', 'harvest', 'wager', 'letter', 'portrait', 'lock', 'scale', 'crack', 'idol', 'water', 'milk', 'candle', 'hound', 'name', 'silver', 'fungus', 'egg', 'cage', 'thread'],
+};
+
+function rollSeed() {
+    const s = d(6) - 1;
+    const w1 = pick(SEED.words); let w2 = pick(SEED.words); while (w2 === w1) w2 = pick(SEED.words);
+    return { who: pick(SEED.who), wants: pick(SEED.wants), means: pick(SEED.means), scale: SEED.scale[s], threat: SEED.threat[s], words: [w1, w2] };
+}
+
+function extractJson(text) {
+    const s = String(text || '');
+    let start = s.indexOf('{');
+    while (start >= 0) {
+        let depth = 0; let inStr = false; let escp = false;
+        for (let i = start; i < s.length; i++) {
+            const ch = s[i];
+            if (inStr) { if (escp) escp = false; else if (ch === '\\') escp = true; else if (ch === '"') inStr = false; continue; }
+            if (ch === '"') inStr = true;
+            else if (ch === '{') depth++;
+            else if (ch === '}') { depth--; if (depth === 0) { try { return JSON.parse(s.slice(start, i + 1)); } catch { break; } } }
+        }
+        start = s.indexOf('{', start + 1);
+    }
+    return null;
+}
+
+async function askAI(system, prompt, length = 1800) {
+    const out = await ctx().generateRaw({ systemPrompt: system, prompt, responseLength: length });
+    return typeof out === 'string' ? out : String(out ?? '');
+}
+
+async function spawnFront() {
+    if (!S) return null;
+    const seed = rollSeed();
+    const existing = S.fronts.map((f) => `${f.name}${f.status === 'closed' ? ' (ended)' : ''}: ${f.publicFace || ''}`).join('\n') || 'none yet';
+    const system = 'You are a veteran game master and novelist designing a World Front for a long-running tabletop campaign: a situation in the world that develops on its own whether the player character engages or not. You answer with one JSON object and nothing else.';
+    const prompt = `SETTING: ${S.meta.setting || 'the campaign\'s setting'}
+THE PLAYER CHARACTER: ${S.pc.name}. Renown ${S.scene.renown || 0}. Currently: ${S.scene.location || 'unknown'}.
+FRONTS THAT ALREADY EXIST (don't repeat their ideas, factions, or shapes):
+${existing}
+RECENT WORLD LOG:
+${S.log.slice(-8).map((e) => `Day ${e.day}: ${e.text}`).join('\n') || 'none'}
+
+RANDOM SEED (build from it; interpret freely, but it must be recognisable):
+Who drives it: ${seed.who}. What they want: ${seed.wants}. Their means: ${seed.means}. Scale: ${seed.scale}. Two words to colour it: "${seed.words[0]}", "${seed.words[1]}".
+
+RULES
+- Specific and concrete: named people with faces and wants, named places, a real mechanism. Grounded in this setting's politics, gods, and daily life.
+- Avoid stock fantasy: no ancient evil awakening, no chosen one, no plague-as-metaphor, no cult summoning a demon lord, no mysterious cloaked stranger. If the seed points at a trope, find the angle that makes it surprising.
+- The public face is what ordinary people can see or hear. The truth is what is really going on, and it should recast the public face.
+- It must never be secretly about the player character, their past, their secrets, or their own allies. It can brush against them through people, work, places, and prices.
+- Stages are what the world looks like as the 8-segment clock fills; each concrete enough to show in a scene.
+
+Return exactly this JSON (strings only, all fields filled):
+{"name":"2-4 words","region":"where it lives","publicFace":"1-2 sentences","truth":"2-3 sentences, hidden","stages":"1-2: ... | 3-4: ... | 5-6: ... | 7-8: ...","nextMove":"what happens at its next tick if no one interferes","hooks":"2-3 ways it can reach the PC through people, work, or places","branches":"how engagement could change its ending, 2-3 options","ending":"what the world becomes if it is ignored to 8/8"}`;
+    const j = extractJson(await askAI(system, prompt, 1600));
+    if (!j || !j.name) throw new Error('The AI did not return a usable World Front.');
+    const f = {
+        id: S.meta.nextFrontId++, name: String(j.name), clock: 1, max: 8, status: 'active', region: String(j.region || ''), scale: seed.scale, threat: seed.threat,
+        publicFace: String(j.publicFace || ''), truth: String(j.truth || ''), stages: String(j.stages || ''), nextMove: String(j.nextMove || ''), hooks: String(j.hooks || ''),
+        branches: String(j.branches || ''), ending: String(j.ending || ''), born: S.scene.day, seed: `${seed.who} | wants ${seed.wants} | by ${seed.means} | ${seed.scale} | "${seed.words.join('", "')}"`,
+    };
+    S.fronts.push(f);
+    S.log.push({ day: S.scene.day, text: `Something new stirs: ${f.name}. ${f.publicFace}` });
+    ledger(`New World Front: #${f.id} ${f.name} (1/8)`);
+    refreshWorld();
+    return f;
+}
+
+async function runSpawnIfPending() {
+    if (!S || !S.meta.spawnPending || busy) return;
+    if (activeFronts().length >= (S.meta.frontTarget || FRONT_TARGET)) { S.meta.spawnPending = false; return; }
+    busy = true;
+    try {
+        toast('The world turns… (building a new World Front)');
+        const f = await spawnFront();
+        S.meta.spawnPending = false;
+        await postNote(`🌍 <b>Something new stirs:</b> ${esc(f.name)}. <i>${esc(f.publicFace)}</i>`);
+    } catch (e) {
+        console.error('[DM Engine] front spawn failed', e);
+        toast(`Could not build a new World Front: ${e.message}. It will try again on the next new day.`, 'warning');
+    } finally { busy = false; }
 }
 
 // ---------------------------------------------------------------- tool helpers
@@ -222,30 +443,24 @@ function updateInjections() {
 function needState() {
     if (!S) throw new Error('DM Engine has no campaign in this chat yet. The player must run Setup first.');
 }
-
 function findRes(name) {
     const n = norm(name);
     if (S.res[n]) return n;
-    const hit = Object.keys(S.res).find((k) => norm(S.res[k].label) === n) || Object.keys(S.res).find((k) => norm(S.res[k].label).includes(n));
-    return hit || null;
+    return Object.keys(S.res).find((k) => norm(S.res[k].label) === n) || Object.keys(S.res).find((k) => norm(S.res[k].label).includes(n)) || Object.keys(S.res).find((k) => n.includes(norm(S.res[k].label))) || null;
 }
-
 function findItem(name, where) {
     const n = norm(name);
     const pool = S.items.filter((i) => !where || norm(i.where) === norm(where));
     return pool.find((i) => norm(i.name) === n) || pool.find((i) => norm(i.name).includes(n)) || null;
 }
-
 function findPerson(name) {
     const n = norm(name);
     return Object.keys(S.people).find((k) => norm(k) === n) || Object.keys(S.people).find((k) => norm(k).includes(n) || n.includes(norm(k))) || null;
 }
-
 function findFront(idOrName) {
-    const n = norm(idOrName);
-    return S.fronts.find((f) => String(f.id) === n.replace('#', '')) || S.fronts.find((f) => norm(f.name) === n) || S.fronts.find((f) => norm(f.name).includes(n)) || null;
+    const n = norm(idOrName).replace('#', '');
+    return S.fronts.find((f) => String(f.id) === n) || S.fronts.find((f) => norm(f.name) === n) || S.fronts.find((f) => norm(f.name).includes(n)) || null;
 }
-
 function asList(v) {
     if (Array.isArray(v)) return v.map(String).filter(Boolean);
     if (typeof v === 'string' && v.trim()) return v.split(/[;,]/).map((s) => s.trim()).filter(Boolean);
@@ -258,7 +473,7 @@ const TOOLS = [
     {
         name: 'dm_scene',
         displayName: 'Scene',
-        description: 'Update the scene: day, watch (1-6), location, danger (1-5), mode (Settlement or Wilderness), chaos (3-9), tension (0-6), weapons (what the PC has drawn), renown and standing (standing = with the people of the current place), travel (Wilderness only: destination and miles, pace, weather, rations, water), encounter (a built but not yet started encounter: name | Threat | composition | Edge | goal; empty string to clear). Call when the party moves, time passes, or these values change. Send only the fields that change.',
+        description: 'Update the scene: day, watch (1-6), location, danger (1-5), mode (Settlement or Wilderness), chaos (3-9), tension (0-6), weapons (what the PC has drawn), renown and standing (standing = with the people of the current place), travel (Wilderness only: destination and miles, pace, weather, rations, water), encounter (a built but not yet started encounter: name | Threat | composition | Edge | goal; empty string to clear). Advancing the day makes the engine roll that day\'s world dice (Chaos, World Fronts, Town Event, World Knocks) and return them: use those results. Send only the fields that change.',
         properties: {
             day: { type: 'integer' }, watch: { type: 'integer' }, location: { type: 'string' }, danger: { type: 'integer' },
             mode: { type: 'string', enum: ['Settlement', 'Wilderness'] }, chaos: { type: 'integer' }, tension: { type: 'integer' },
@@ -267,16 +482,23 @@ const TOOLS = [
         required: [],
         action: (a) => {
             needState();
-            const changed = [];
-            const prevLoc = S.scene.location; const prevDay = S.scene.day;
-            for (const k of ['day', 'watch', 'location', 'danger', 'mode', 'chaos', 'tension', 'weapons', 'renown', 'standing', 'travel', 'encounter']) {
-                const clearable = k === 'travel' || k === 'encounter';
-                if (a[k] !== undefined && a[k] !== null && (a[k] !== '' || clearable)) { S.scene[k] = a[k]; changed.push(`${k} ${a[k] === '' ? '(cleared)' : a[k]}`); }
+            const out = [];
+            const prevLoc = S.scene.location;
+            let dayLines = [];
+            if (Number.isInteger(a.day) && a.day > S.scene.day) {
+                const target = Math.min(a.day, S.scene.day + 7);
+                while (S.scene.day < target) dayLines = dayLines.concat([`Day ${S.scene.day + 1}:`], advanceDay());
+                out.push(`day ${S.scene.day}`);
             }
-            if (!changed.length) return 'No change.';
-            ledger(`Scene: ${changed.join(', ')}`);
-            if (S.scene.location !== prevLoc || S.scene.day !== prevDay) refreshWorld();
-            return `Scene now: Day ${S.scene.day}, Watch ${S.scene.watch}/6, ${S.scene.location} (Danger ${S.scene.danger}), ${S.scene.mode}, Chaos ${S.scene.chaos}, Tension ${S.scene.tension}.`;
+            for (const k of ['watch', 'location', 'danger', 'mode', 'chaos', 'tension', 'weapons', 'renown', 'standing', 'travel', 'encounter']) {
+                const clearable = k === 'travel' || k === 'encounter';
+                if (a[k] !== undefined && a[k] !== null && (a[k] !== '' || clearable)) { S.scene[k] = a[k]; out.push(`${k} ${a[k] === '' ? '(cleared)' : a[k]}`); }
+            }
+            if (!out.length) return 'No change.';
+            ledger(`Scene: ${out.join(', ')}`);
+            if (S.scene.location !== prevLoc || dayLines.length) refreshWorld();
+            const sc = S.scene;
+            return `Scene now: Day ${sc.day}, Watch ${sc.watch}/6, ${sc.location} (Danger ${sc.danger}), ${sc.mode}, Chaos ${sc.chaos}, Tension ${sc.tension}.${dayLines.length ? '\nTHE ENGINE ROLLED THE NEW DAY:\n' + dayLines.join('\n') : ''}`;
         },
     },
     {
@@ -305,9 +527,9 @@ const TOOLS = [
             if (a.temp !== undefined) { who.temp = Math.max(0, a.temp); out.push(`temp HP ${who.temp}`); }
             if (a.set_hp !== undefined) { who.hp = Math.max(0, Math.min(a.set_hp, who.hpMax || a.set_hp)); out.push(`HP set to ${who.hp}`); }
             if (a.hp_change) {
-                let d = a.hp_change;
-                if (d < 0 && who.temp) { const absorbed = Math.min(who.temp, -d); who.temp -= absorbed; d += absorbed; if (absorbed) out.push(`${absorbed} absorbed by temp HP`); }
-                who.hp = Math.max(0, Math.min((who.hp || 0) + d, who.hpMax || 9999));
+                let dd = a.hp_change;
+                if (dd < 0 && who.temp) { const absorbed = Math.min(who.temp, -dd); who.temp -= absorbed; dd += absorbed; if (absorbed) out.push(`${absorbed} absorbed by temp HP`); }
+                who.hp = Math.max(0, Math.min((who.hp || 0) + dd, who.hpMax || 9999));
                 out.push(`HP ${a.hp_change > 0 ? '+' : ''}${a.hp_change} → ${who.hp}/${who.hpMax}`);
                 if (isPc && who.hp > 0) who.deathSaves = { s: 0, f: 0 };
             }
@@ -329,7 +551,7 @@ const TOOLS = [
     {
         name: 'dm_resource',
         displayName: 'Use or restore',
-        description: 'Spend or restore a limited use: spell slots ("1st slots"), Lucky, Counterspell/Dispel, the reservoir, once-per-rest powers, a companion\'s uses ("Drizzle: Sleep Dust"). change is negative to spend, positive to restore or store. Use the names shown under Uses in CURRENT STATE.',
+        description: 'Spend or restore a limited use: spell slots ("1st-level slots"), Lucky, Counterspell/Dispel, the reservoir, once-per-rest powers, a companion\'s uses ("Drizzle: Sleep Dust"). change is negative to spend, positive to restore or store. Use the names shown under Uses in CURRENT STATE.',
         properties: { name: { type: 'string' }, change: { type: 'integer' }, reason: { type: 'string' } },
         required: ['name', 'change'],
         action: (a) => {
@@ -347,7 +569,7 @@ const TOOLS = [
     {
         name: 'dm_item',
         displayName: 'Inventory',
-        description: 'Change the PC\'s possessions. action: add, remove, move (change where it is), or edit (note). where: "worn", "carried", "Bag of Holding", or a place such as "held by House Baenre (vault)". coin: change money, e.g. {"gp": 50} or {"sp": -12}. Record every item gained, lost, given, stolen, or moved.',
+        description: 'Change the PC\'s possessions. action: add, remove, move (change where it is), edit (note), or coin. where: "worn", "carried", "Bag of Holding", or a place such as "held by House Baenre (vault)". coin: change money, e.g. {"gp": 50} or {"sp": -12}. Record every item gained, lost, given, stolen, used up, or moved.',
         properties: {
             action: { type: 'string', enum: ['add', 'remove', 'move', 'edit', 'coin'] },
             name: { type: 'string' }, qty: { type: 'integer' }, where: { type: 'string' }, new_where: { type: 'string' },
@@ -362,9 +584,9 @@ const TOOLS = [
             if (a.action === 'coin' || (a.coin && !a.name)) {
                 const parts = [];
                 for (const k of ['pp', 'gp', 'sp', 'cp']) {
-                    const d = a.coin?.[k]; if (!d) continue;
-                    if (S.coin[k] + d < 0) throw new Error(`Not enough ${k}: has ${S.coin[k]}.`);
-                    S.coin[k] += d; parts.push(`${d > 0 ? '+' : ''}${d} ${k}`);
+                    const dd = a.coin?.[k]; if (!dd) continue;
+                    if (S.coin[k] + dd < 0) throw new Error(`Not enough ${k}: has ${S.coin[k]}.`);
+                    S.coin[k] += dd; parts.push(`${dd > 0 ? '+' : ''}${dd} ${k}`);
                 }
                 if (!parts.length) return 'No change.';
                 ledger(`Coin ${parts.join(', ')}${why}`);
@@ -406,23 +628,38 @@ const TOOLS = [
     {
         name: 'dm_spell',
         displayName: 'Spells',
-        description: 'Change the spellbook or prepared spells. action: prepare, unprepare, learn (add to spellbook), forget.',
-        properties: { action: { type: 'string', enum: ['prepare', 'unprepare', 'learn', 'forget'] }, name: { type: 'string' }, reason: { type: 'string' } },
+        description: 'Change what the PC knows or has prepared. action: prepare, unprepare, learn (add to the spellbook; cantrips go to cantrips), forget. Spells are looked up in the engine\'s library by name. If a learned spell is not in the library (homebrew or from another book), also send level, school, casting_time, range, components, duration, concentration, ritual, and description, so its rules are on file.',
+        properties: {
+            action: { type: 'string', enum: ['prepare', 'unprepare', 'learn', 'forget'] }, name: { type: 'string' }, reason: { type: 'string' },
+            level: { type: 'integer' }, school: { type: 'string' }, casting_time: { type: 'string' }, range: { type: 'string' }, components: { type: 'string' }, duration: { type: 'string' }, concentration: { type: 'boolean' }, ritual: { type: 'boolean' }, description: { type: 'string' },
+        },
         required: ['action', 'name'],
         action: (a) => {
             needState();
-            const list = a.action === 'learn' || a.action === 'forget' ? S.spells.book : S.spells.prepared;
-            const has = list.findIndex((x) => norm(x) === norm(a.name));
-            if (a.action === 'learn' || a.action === 'prepare') { if (has < 0) list.push(a.name); }
-            else if (has >= 0) list.splice(has, 1);
-            ledger(`Spell ${a.action}: ${a.name}${a.reason ? ` (${a.reason})` : ''}`);
-            return `Prepared: ${S.spells.prepared.join(', ') || 'none'}.`;
+            const sp = S.spells;
+            if (a.action === 'learn' && !findSpell(a.name) && a.description) {
+                const c = makeCustom({ n: cleanSpellName(a.name), l: a.level, s: a.school, t: a.casting_time, r: a.range, c: a.components, d: a.duration, conc: a.concentration, rit: a.ritual, desc: a.description });
+                sp.custom[spellKey(c.n)] = c;
+            }
+            const name = canonicalSpellName(a.name);
+            const info = findSpell(name);
+            const isCantrip = info ? info.l === 0 : a.level === 0;
+            const list = a.action === 'learn' || a.action === 'forget' ? (isCantrip ? sp.cantrips : sp.book) : sp.prepared;
+            const has = list.findIndex((x) => norm(x) === norm(name));
+            if (a.action === 'prepare' && !sp.book.some((x) => norm(x) === norm(name))) throw new Error(`${name} is not in the spellbook. Spellbook: ${sp.book.join(', ')}`);
+            if (a.action === 'learn' || a.action === 'prepare') { if (has < 0) list.push(name); } else if (has >= 0) list.splice(has, 1);
+            if (a.action === 'forget') { const p = sp.prepared.findIndex((x) => norm(x) === norm(name)); if (p >= 0) sp.prepared.splice(p, 1); }
+            ledger(`Spell ${a.action}: ${name}${a.reason ? ` (${a.reason})` : ''}`);
+            refreshWorld();
+            const warn = !info ? ' (No rules on file for it: send its details with learn.)' : '';
+            const over = sp.prepMax && sp.prepared.length > sp.prepMax ? ` Over the limit: ${sp.prepared.length}/${sp.prepMax} prepared.` : '';
+            return `Prepared (${sp.prepared.length}${sp.prepMax ? '/' + sp.prepMax : ''}): ${sp.prepared.join(', ') || 'none'}.${warn}${over}`;
         },
     },
     {
         name: 'dm_person',
         displayName: 'People',
-        description: 'Add or update a person the PC has met (or a companion). Set attitude (Hostile, Unfriendly, Indifferent, Friendly, Helpful), bond_change (+1/-1, 0-5), wants, notes, present (true when in the scene, false when they leave), mood/position for companions. Call when someone new is met, attitudes shift, or people arrive or leave.',
+        description: 'Add or update a person the PC has met (or a companion). Set attitude (Hostile, Unfriendly, Indifferent, Friendly, Helpful), bond_change (+1/-1, 0-5), wants, notes (a one-line build for anyone who will recur), present (true when in the scene, false when they leave), mood/position for companions. Call when someone new is met, attitudes shift, or people arrive or leave.',
         properties: {
             name: { type: 'string' }, attitude: { type: 'string' }, bond_change: { type: 'integer' }, wants: { type: 'string' },
             notes: { type: 'string' }, present: { type: 'boolean' }, mood: { type: 'string' }, position: { type: 'string' },
@@ -442,17 +679,18 @@ const TOOLS = [
             if (a.present !== undefined) { p.present = a.present; out.push(a.present ? 'present' : 'left'); }
             p.lastSeen = S.scene.day;
             ledger(`${isNew ? 'Met' : 'Person'} ${key}: ${out.join(', ') || 'noted'}${a.reason ? ` (${a.reason})` : ''}`);
+            if (isNew) refreshWorld();
             return `${key}: ${p.attitude || '?'}, Bond ${p.bond || 0}/5.`;
         },
     },
     {
         name: 'dm_world',
         displayName: 'World',
-        description: 'Record world changes. action: clock (set or change a clock: name, change or set, max, stage), front (push a World Front by a deed: name or id, change ±1/±2), threat (add a threat, or mark one seen again with seen:true, or resolve with resolved:true), encounter (record WHO of a new encounter), twist (record a twist), log (one-line world history entry). Never use this to create a World Front.',
+        description: 'Record world changes. action: clock (set or change a clock: name, change or set, max, stage), front (a World Front, by name or id: change ±1/±2 for the PC\'s deeds, and/or next_move to write its next move after one lands), threat (add a threat, or mark one seen again with seen:true, or resolve with resolved:true), encounter (record the WHO of a new encounter), twist (record a twist), log (one-line public world history entry). Never use this to create a World Front: the engine builds them.',
         properties: {
             action: { type: 'string', enum: ['clock', 'front', 'threat', 'encounter', 'twist', 'log'] },
             name: { type: 'string' }, text: { type: 'string' }, change: { type: 'integer' }, set: { type: 'integer' }, max: { type: 'integer' },
-            stage: { type: 'string' }, seen: { type: 'boolean' }, resolved: { type: 'boolean' }, reason: { type: 'string' },
+            stage: { type: 'string' }, next_move: { type: 'string' }, seen: { type: 'boolean' }, resolved: { type: 'boolean' }, reason: { type: 'string' },
         },
         required: ['action'],
         action: (a) => {
@@ -472,10 +710,12 @@ const TOOLS = [
                 }
                 case 'front': {
                     const f = findFront(a.name || a.text || '');
-                    if (!f) throw new Error(`No World Front "${a.name}". Fronts are created only by the New Day engine.`);
-                    f.clock = Math.max(0, Math.min(f.max || 8, f.clock + (a.change || 0)));
-                    ledger(`Front ${f.name} ${f.clock}/${f.max || 8}${why}`);
-                    return `${f.name} ${f.clock}/${f.max || 8}.`;
+                    if (!f) throw new Error(`No World Front "${a.name}". Fronts: ${S.fronts.map((x) => `#${x.id} ${x.name}`).join(', ') || 'none'}. The engine creates them.`);
+                    if (a.change) f.clock = Math.max(0, Math.min(f.max || 8, f.clock + a.change));
+                    if (a.next_move) f.nextMove = a.next_move;
+                    ledger(`Front ${f.name} ${f.clock}/${f.max || 8}${a.next_move ? ' — next move set' : ''}${why}`);
+                    refreshWorld();
+                    return `${f.name} ${f.clock}/${f.max || 8}.${f.clock >= (f.max || 8) ? ' FULL: its ending lands now.' : ''}`;
                 }
                 case 'threat': {
                     const text = a.text || a.name; if (!text) throw new Error('text is required.');
@@ -505,7 +745,7 @@ const TOOLS = [
     {
         name: 'dm_truth',
         displayName: 'Record a hidden truth',
-        description: 'Record a hidden fact the moment you decide or roll it (a secret table result, a person\'s true motive, what is really behind something). Write-once: a key that already exists can never be changed. Use a short key, e.g. "Raid: raiders" or "Narcelia: truth".',
+        description: 'Record a hidden fact the moment you decide or roll it (a secret table result, a person\'s true motive and sender, what is really behind something, a recurring foe\'s build). Write-once: a key that already exists can never be changed. Use a short key, e.g. "Raid: raiders" or "Narcelia: truth".',
         properties: { key: { type: 'string' }, text: { type: 'string' } },
         required: ['key', 'text'],
         action: (a) => {
@@ -533,6 +773,7 @@ const TOOLS = [
             needState();
             if (a.action === 'start') {
                 S.combat = { round: 1, order: (a.order || []).sort((x, y) => (y.init || 0) - (x.init || 0)), foes: (a.foes || []).map((f) => ({ ...f, hpMax: f.hpMax || f.hp, acted: false })), positions: a.positions || '' };
+                S.scene.encounter = '';
                 ledger(`Combat started: ${S.combat.foes.map((f) => f.name).join(', ')}`);
                 return 'Combat started.';
             }
@@ -553,6 +794,7 @@ const TOOLS = [
         },
     },
 ];
+const TOOL = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 
 function registerTools() {
     const c = ctx();
@@ -574,18 +816,84 @@ function registerTools() {
     }
 }
 
-// ---------------------------------------------------------------- popups (the paper sheet)
+// ---------------------------------------------------------------- popup helpers
 
 function popup(html, opts = {}) {
     const c = ctx();
     return c.callGenericPopup(`<div class="dme-wrap">${html}</div>`, c.POPUP_TYPE.TEXT, '', { wide: true, large: true, allowVerticalScrolling: true, okButton: 'Close', leftAlign: true, ...opts });
 }
+const noCampaign = () => popup('<h3>No campaign in this chat</h3><p>Open <b>DM Engine → Setup</b> to start one.</p>');
+const pills = (list) => (list.length ? list.map((x) => `<span class="dme-pill">${esc(x)}</span>`).join('') : '<span class="dme-muted">none</span>');
 
-function noCampaign() {
-    return popup('<h3>No campaign in this chat</h3><p>Open <b>DM Engine → Setup</b> to start one.</p>');
+/**
+ * A form popup. `html` may contain inputs with data-f="key" and editable tables
+ * (<table data-ed="name">, rows <tr data-row>, cells with data-k).
+ * Returns { fields, tables } on Save, or null.
+ */
+async function formPopup(html, { okText = 'Save', wide = true } = {}) {
+    const c = ctx();
+    let captured = null;
+    const result = await c.callGenericPopup(`<div class="dme-wrap dme-form">${html}</div>`, c.POPUP_TYPE.CONFIRM, '', {
+        okButton: okText, cancelButton: 'Cancel', wide, large: true, allowVerticalScrolling: true, leftAlign: true,
+        onOpen: (p) => {
+            p.dlg.querySelectorAll('[data-add]').forEach((btn) => btn.addEventListener('click', () => {
+                const table = p.dlg.querySelector(`table[data-ed="${btn.getAttribute('data-add')}"]`);
+                const row = table.querySelector('tr[data-tpl]').cloneNode(true);
+                row.removeAttribute('data-tpl'); row.setAttribute('data-row', ''); row.style.display = '';
+                table.querySelector('tbody').appendChild(row);
+                bindRow(row);
+            }));
+            p.dlg.querySelectorAll('tr[data-row]').forEach(bindRow);
+        },
+        onClosing: (p) => {
+            const fields = {};
+            p.dlg.querySelectorAll('[data-f]').forEach((el) => { fields[el.getAttribute('data-f')] = readEl(el); });
+            const tables = {};
+            p.dlg.querySelectorAll('table[data-ed]').forEach((t) => {
+                tables[t.getAttribute('data-ed')] = [...t.querySelectorAll('tr[data-row]')].filter((r) => !r.classList.contains('dme-deleted')).map((r) => {
+                    const o = {}; r.querySelectorAll('[data-k]').forEach((el) => { o[el.getAttribute('data-k')] = readEl(el); }); return o;
+                });
+            });
+            captured = { fields, tables };
+            return true;
+        },
+    });
+    return result === c.POPUP_RESULT.AFFIRMATIVE ? captured : null;
+}
+function bindRow(row) {
+    row.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => row.classList.toggle('dme-deleted')));
+}
+function readEl(el) {
+    if (el.type === 'checkbox') return el.checked;
+    if (el.type === 'number') return el.value === '' ? 0 : Number(el.value);
+    return el.value;
+}
+function inputFor(col, val) {
+    const k = `data-k="${col.k}"`;
+    if (col.type === 'check') return `<input type="checkbox" ${k} ${val ? 'checked' : ''}>`;
+    if (col.type === 'number') return `<input type="number" ${k} value="${esc(val ?? 0)}" class="text_pole dme-num">`;
+    if (col.type === 'select') return `<select ${k} class="text_pole">${col.options.map((o) => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+    return `<input type="text" ${k} value="${esc(val ?? '')}" class="text_pole"${col.list ? ` list="${col.list}"` : ''}>`;
+}
+function editTable(name, cols, rows, addLabel = '+ Add') {
+    const head = `<tr>${cols.map((c) => `<th>${esc(c.label)}</th>`).join('')}<th></th></tr>`;
+    const row = (r, tpl = false) => `<tr ${tpl ? 'data-tpl style="display:none"' : 'data-row'}>${cols.map((c) => `<td>${inputFor(c, tpl ? c.def : r[c.k])}</td>`).join('')}<td><span class="menu_button dme-del" data-del title="Delete or restore">🗑</span></td></tr>`;
+    return `<table class="dme-edit" data-ed="${name}"><thead>${head}</thead><tbody>${row({}, true)}${rows.map((r) => row(r)).join('')}</tbody></table><div class="menu_button dme-add" data-add="${name}">${esc(addLabel)}</div>`;
+}
+const field = (label, key, val, type = 'text') => {
+    if (type === 'textarea') return `<label class="dme-field"><span>${esc(label)}</span><textarea class="text_pole" rows="3" data-f="${key}">${esc(val)}</textarea></label>`;
+    if (type === 'check') return `<label class="dme-field dme-check"><input type="checkbox" data-f="${key}" ${val ? 'checked' : ''}><span>${esc(label)}</span></label>`;
+    return `<label class="dme-field"><span>${esc(label)}</span><input class="text_pole${type === 'number' ? ' dme-num' : ''}" type="${type}" data-f="${key}" value="${esc(val ?? '')}"></label>`;
+};
+
+async function commitEdit(summary) {
+    if (!summary.length) { toast('Nothing changed.'); return; }
+    ledger(`Player edit: ${summary.join('; ')}`);
+    refreshWorld();
+    await postNote(`✏️ <b>Sheet edited:</b> ${esc(summary.join('; '))}`);
 }
 
-function pills(list) { return list.length ? list.map((x) => `<span class="dme-pill">${esc(x)}</span>`).join('') : '<span class="dme-muted">none</span>'; }
+// ---------------------------------------------------------------- sheet
 
 async function showSheet() {
     if (!S) return noCampaign();
@@ -600,21 +908,201 @@ async function showSheet() {
     }
     if (!S.items.length) h += '<p class="dme-muted">No items.</p>';
     h += `<h3>Coin</h3><p>${esc(coinText())}</p>`;
-    if (S.notes.injuries.length) h += `<h3>Lasting injuries</h3><p>${esc(S.notes.injuries.join('; '))}</p>`;
-    if (S.notes.debts.length) h += `<h3>Debts, favours, promises</h3><ul>${S.notes.debts.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>`;
-    if (S.notes.pursuits.length) h += `<h3>Pursuits</h3><ul>${S.notes.pursuits.map((d) => `<li>${esc(d)}</li>`).join('')}</ul>`;
-    return popup(h);
+    if (S.notes.injuries.length) h += `<h3>Lasting injuries</h3><ul>${S.notes.injuries.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    if (S.notes.debts.length) h += `<h3>Debts, favours, promises</h3><ul>${S.notes.debts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    if (S.notes.pursuits.length) h += `<h3>Pursuits</h3><ul>${S.notes.pursuits.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    const r = await popup(h, { customButtons: [{ text: '✏️ Edit', result: 1001 }] });
+    if (r === 1001) await editSheet();
+}
+
+async function editSheet() {
+    const pc = S.pc;
+    const wheres = [...new Set(['worn', 'carried', ...S.items.map((i) => i.where)])];
+    let h = '<h3>Health</h3><div class="dme-row">';
+    h += field('HP', 'hp', pc.hp, 'number') + field('Max HP', 'hpMax', pc.hpMax, 'number') + field('Temp HP', 'temp', pc.temp, 'number') + field('Exhaustion', 'exhaustion', pc.exhaustion, 'number');
+    h += `</div>${field('Conditions (comma-separated)', 'conditions', pc.conditions.join(', '))}`;
+    h += `<h3>Items</h3><datalist id="dme_wheres">${wheres.map((w) => `<option value="${esc(w)}">`).join('')}</datalist>`;
+    h += editTable('items', [{ k: 'qty', label: 'Qty', type: 'number', def: 1 }, { k: 'name', label: 'Item' }, { k: 'where', label: 'Where', list: 'dme_wheres', def: 'carried' }, { k: 'note', label: 'Note' }], S.items, '+ Add item');
+    h += '<h3>Coin</h3><div class="dme-row">' + ['pp', 'gp', 'sp', 'cp'].map((k) => field(k, `coin_${k}`, S.coin[k], 'number')).join('') + '</div>';
+    h += '<h3>Notes (one per line)</h3>';
+    h += field('Pursuits', 'pursuits', S.notes.pursuits.join('\n'), 'textarea') + field('Debts, favours, promises', 'debts', S.notes.debts.join('\n'), 'textarea') + field('Lasting injuries', 'injuries', S.notes.injuries.join('\n'), 'textarea');
+    const out = await formPopup(h);
+    if (!out) return;
+    const f = out.fields; const sum = [];
+    for (const k of ['hp', 'hpMax', 'temp', 'exhaustion']) if (Number(f[k]) !== pc[k]) { sum.push(`${k} ${pc[k]}→${f[k]}`); pc[k] = Number(f[k]); }
+    const conds = asList(f.conditions);
+    if (conds.join('|') !== pc.conditions.join('|')) { pc.conditions = conds; sum.push(`conditions: ${conds.join(', ') || 'none'}`); }
+    const newItems = out.tables.items.filter((i) => String(i.name).trim()).map((i) => ({ name: i.name.trim(), qty: Math.max(1, Number(i.qty) || 1), where: (i.where || 'carried').trim(), note: i.note || '' }));
+    const key = (i) => `${i.qty}|${i.name}|${i.where}|${i.note}`;
+    const oldK = S.items.map(key); const newK = newItems.map(key);
+    const changed = [...newItems.filter((i) => !oldK.includes(key(i))), ...S.items.filter((i) => !newK.includes(key(i)))].map((i) => i.name);
+    if (changed.length || oldK.length !== newK.length) { S.items = newItems; sum.push(`items: ${[...new Set(changed)].join(', ') || 'reordered'}`); }
+    for (const k of ['pp', 'gp', 'sp', 'cp']) { const v = Number(f[`coin_${k}`]) || 0; if (v !== S.coin[k]) { sum.push(`${k} ${S.coin[k]}→${v}`); S.coin[k] = v; } }
+    for (const k of ['pursuits', 'debts', 'injuries']) {
+        const lines = String(f[k] || '').split('\n').map((x) => x.trim()).filter(Boolean);
+        if (lines.join('|') !== S.notes[k].join('|')) { S.notes[k] = lines; sum.push(`${k} updated`); }
+    }
+    await commitEdit(sum);
+}
+
+// ---------------------------------------------------------------- spells & uses
+
+function spellDetails(name) {
+    const sp = findSpell(name);
+    const meta = sp ? `${levelName(sp.l)} ${esc(sp.s)} · ${esc(sp.t)} · ${esc(sp.r)} · ${esc(sp.d)}${sp.conc ? ' · C' : ''}${sp.rit ? ' · Ritual' : ''}` : 'no text on file';
+    return `<details class="dme-spell"><summary><b>${esc(cleanSpellName(name))}</b> <span class="dme-muted">${meta}</span></summary>${sp ? `<p>${esc(sp.desc)}</p>${sp.hi ? `<p><i>Higher levels.</i> ${esc(sp.hi)}</p>` : ''}<p class="dme-muted">Components: ${esc(sp.c)}${sp.custom ? ' · your own entry' : ''}</p>` : '<p class="dme-muted">Add its text in Manage spells → ✏️.</p>'}</details>`;
 }
 
 async function showSpells() {
     if (!S) return noCampaign();
+    const sp = S.spells;
     let h = '<h3>Uses left</h3><p>';
     for (const r of Object.values(S.res)) h += `<span class="dme-pill${r.cur === 0 ? ' spent' : ''}">${esc(r.label)} ${r.cur}/${r.max}</span>`;
+    if (!Object.keys(S.res).length) h += '<span class="dme-muted">none</span>';
     h += '</p>';
-    h += `<h3>Prepared</h3><p>${pills(S.spells.prepared)}</p>`;
-    h += `<h3>Spellbook</h3><p>${pills(S.spells.book)}</p>`;
-    return popup(h);
+    const byLevel = (list) => [...list].sort((a, b) => (findSpell(a)?.l ?? 9) - (findSpell(b)?.l ?? 9) || a.localeCompare(b));
+    h += `<h3>Prepared (${sp.prepared.length}${sp.prepMax ? '/' + sp.prepMax : ''})</h3>${byLevel(sp.prepared).map(spellDetails).join('') || '<p class="dme-muted">none</p>'}`;
+    const rest = sp.book.filter((n) => !sp.prepared.includes(n));
+    if (rest.length) h += `<h3>Rest of the spellbook</h3>${byLevel(rest).map(spellDetails).join('')}`;
+    if (sp.cantrips.length) h += `<h3>Cantrips</h3>${sp.cantrips.map(spellDetails).join('')}`;
+    if (sp.innate.length) h += `<h3>Innate</h3>${sp.innate.map(spellDetails).join('')}`;
+    const r = await popup(h, { customButtons: [{ text: '📚 Manage spells', result: 1001 }, { text: '✏️ Edit uses', result: 1002 }] });
+    if (r === 1001) await manageSpells();
+    if (r === 1002) await editUses();
 }
+
+async function editUses() {
+    const h = '<h3>Uses</h3><p class="dme-muted">Reset: what restores it (short rest, long rest, or none).</p>' + editTable('res', [{ k: 'label', label: 'Name' }, { k: 'cur', label: 'Left', type: 'number', def: 1 }, { k: 'max', label: 'Max', type: 'number', def: 1 }, { k: 'reset', label: 'Reset', type: 'select', options: ['long', 'short', 'none'], def: 'long' }], Object.values(S.res), '+ Add use');
+    const out = await formPopup(h);
+    if (!out) return;
+    const next = {};
+    for (const r of out.tables.res) if (String(r.label).trim()) next[norm(r.label)] = { label: r.label.trim(), cur: Math.max(0, Number(r.cur) || 0), max: Math.max(0, Number(r.max) || 0), reset: r.reset };
+    const sum = [];
+    for (const [k, r] of Object.entries(next)) { const o = S.res[k]; if (!o) sum.push(`+${r.label}`); else if (o.cur !== r.cur || o.max !== r.max || o.reset !== r.reset) sum.push(`${r.label} ${r.cur}/${r.max}`); }
+    for (const [k, o] of Object.entries(S.res)) if (!next[k]) sum.push(`-${o.label}`);
+    S.res = next;
+    await commitEdit(sum);
+}
+
+/** The spell picker. Edits a draft; Save applies it. */
+async function manageSpells(draftIn = null, filters = null) {
+    const c = ctx();
+    const sp = S.spells;
+    const draft = draftIn || { cantrips: [...sp.cantrips], book: [...sp.book], prepared: [...sp.prepared], innate: [...sp.innate], prepMax: sp.prepMax || 0 };
+    const flt = filters || { q: '', lvl: '', cls: 'Wizard' };
+    const all = () => {
+        const m = new Map(LIB);
+        for (const [k, v] of Object.entries(sp.custom)) m.set(k, v);
+        return [...m.values()].sort((a, b) => a.l - b.l || a.n.localeCompare(b.n));
+    };
+    const classes = [...new Set([...LIB.values()].flatMap((s) => s.cl || []))].sort();
+    const has = (list, n) => list.some((x) => norm(x) === norm(n));
+    const toggle = (list, n, on) => { const i = list.findIndex((x) => norm(x) === norm(n)); if (on && i < 0) list.push(n); if (!on && i >= 0) list.splice(i, 1); };
+    let editTarget = null;
+    const html = `<div class="dme-wrap dme-form"><h3>Manage spells</h3>
+        <div class="dme-row">
+          <input class="text_pole" id="dme_sp_q" placeholder="Search…" value="${esc(flt.q)}">
+          <select class="text_pole" id="dme_sp_lvl"><option value="">Any level</option><option value="0">Cantrip</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => `<option value="${l}" ${String(l) === flt.lvl ? 'selected' : ''}>${levelName(l)}</option>`).join('')}</select>
+          <select class="text_pole" id="dme_sp_cls"><option value="">Any class</option><option value="__known" ${flt.cls === '__known' ? 'selected' : ''}>Known only</option><option value="__custom" ${flt.cls === '__custom' ? 'selected' : ''}>My own entries</option>${classes.map((x) => `<option ${x === flt.cls ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+        </div>
+        <div class="dme-row">${field('Max prepared (0 = no limit)', 'prepMax', draft.prepMax, 'number')}<span class="dme-muted" id="dme_sp_count"></span></div>
+        <p class="dme-muted">Known = in the spellbook (for cantrips: known). Prepared needs Known. Innate = cast without slots. ✏️ edits a spell's rules: on a library spell it makes your own house-ruled version, which the DM uses instead.</p>
+        <div id="dme_sp_list" class="dme-splist"></div></div>`;
+    const result = await c.callGenericPopup(html, c.POPUP_TYPE.CONFIRM, '', {
+        okButton: 'Save', cancelButton: 'Cancel', wide: true, large: true, allowVerticalScrolling: true, leftAlign: true,
+        customButtons: [{ text: '+ New custom spell', result: 1001 }],
+        onOpen: (p) => {
+            const q = p.dlg.querySelector('#dme_sp_q'); const lv = p.dlg.querySelector('#dme_sp_lvl'); const cl = p.dlg.querySelector('#dme_sp_cls');
+            const list = p.dlg.querySelector('#dme_sp_list'); const count = p.dlg.querySelector('#dme_sp_count');
+            const render = () => {
+                flt.q = q.value; flt.lvl = lv.value; flt.cls = cl.value;
+                const qq = norm(q.value);
+                const rows = all().filter((s) => (!qq || norm(s.n).includes(qq)) && (flt.lvl === '' || String(s.l) === flt.lvl)
+                    && (flt.cls === '' || (flt.cls === '__known' ? (has(draft.book, s.n) || has(draft.cantrips, s.n) || has(draft.innate, s.n))
+                        : flt.cls === '__custom' ? s.custom : (s.custom || (s.cl || []).includes(flt.cls))))).slice(0, 250);
+                list.innerHTML = rows.map((s) => {
+                    const known = s.l === 0 ? has(draft.cantrips, s.n) : has(draft.book, s.n);
+                    return `<div class="dme-sprow" data-n="${esc(s.n)}">
+                      <label><input type="checkbox" data-t="known" ${known ? 'checked' : ''}> Known</label>
+                      ${s.l === 0 ? '<span class="dme-pad"></span>' : `<label><input type="checkbox" data-t="prep" ${has(draft.prepared, s.n) ? 'checked' : ''} ${known ? '' : 'disabled'}> Prepared</label>`}
+                      <label><input type="checkbox" data-t="innate" ${has(draft.innate, s.n) ? 'checked' : ''}> Innate</label>
+                      <span class="menu_button dme-mini" data-edit title="Edit this spell's rules">✏️</span>
+                      <details><summary><b>${esc(s.n)}</b> <span class="dme-muted">${levelName(s.l)} ${esc(s.s)}${s.rit ? ' · Ritual' : ''}${s.custom ? ' · your own' : ''}</span></summary><p>${esc(s.desc)}</p>${s.hi ? `<p><i>Higher levels.</i> ${esc(s.hi)}</p>` : ''}</details></div>`;
+                }).join('') || '<p class="dme-muted">No spells match.</p>';
+                count.textContent = `Known: ${draft.book.length} spells, ${draft.cantrips.length} cantrips · Prepared: ${draft.prepared.length}`;
+            };
+            list.addEventListener('change', (e) => {
+                const el = e.target; const row = el.closest('.dme-sprow'); if (!row) return;
+                const n = row.getAttribute('data-n'); const s = all().find((x) => x.n === n); const t = el.getAttribute('data-t');
+                if (t === 'known') { toggle(s.l === 0 ? draft.cantrips : draft.book, n, el.checked); if (!el.checked) toggle(draft.prepared, n, false); }
+                if (t === 'prep') toggle(draft.prepared, n, el.checked);
+                if (t === 'innate') toggle(draft.innate, n, el.checked);
+                render();
+            });
+            list.addEventListener('click', (e) => {
+                const b = e.target.closest('[data-edit]'); if (!b) return;
+                editTarget = b.closest('.dme-sprow').getAttribute('data-n');
+                draft.prepMax = Number(p.dlg.querySelector('[data-f="prepMax"]').value) || 0;
+                p.complete(1002);
+            });
+            [q, lv, cl].forEach((el) => el.addEventListener('input', render));
+            render();
+        },
+        onClosing: (p) => { draft.prepMax = Number(p.dlg.querySelector('[data-f="prepMax"]').value) || 0; return true; },
+    });
+    if (result === 1001) { await editSpellRules(null); return manageSpells(draft, flt); }
+    if (result === 1002 && editTarget) { await editSpellRules(editTarget, draft); return manageSpells(draft, flt); }
+    if (result !== c.POPUP_RESULT.AFFIRMATIVE) return;
+    const sum = [];
+    const diff = (label, a, b) => { const plus = b.filter((x) => !a.includes(x)); const minus = a.filter((x) => !b.includes(x)); if (plus.length) sum.push(`${label} +${plus.join(', +')}`); if (minus.length) sum.push(`${label} -${minus.join(', -')}`); };
+    diff('cantrips', sp.cantrips, draft.cantrips); diff('spellbook', sp.book, draft.book); diff('prepared', sp.prepared, draft.prepared); diff('innate', sp.innate, draft.innate);
+    if (draft.prepMax !== (sp.prepMax || 0)) sum.push(`max prepared ${draft.prepMax}`);
+    Object.assign(sp, draft);
+    await commitEdit(sum);
+}
+
+/**
+ * Create or edit a spell's rules. On a library spell, saving makes a house-ruled
+ * copy that overrides it. On your own entry you can also delete it (or, for an
+ * override, go back to the library text).
+ */
+async function editSpellRules(name, draft = null) {
+    const c = ctx();
+    const cur = name ? findSpell(name) : null;
+    const isOwn = !!cur?.custom;
+    const lib = name ? LIB.get(spellKey(name)) : null;
+    const v = cur || { n: '', l: 1, s: '', t: 'Action', r: '', c: 'V, S', d: 'Instantaneous', conc: false, rit: false, desc: '', hi: '' };
+    let h = `<h3>${name ? `Edit: ${esc(v.n)}` : 'New custom spell'}</h3>`;
+    h += `<p class="dme-muted">${!name ? 'For homebrew, or spells from books outside the free 2024 rules (SRD 5.2).' : isOwn ? (lib ? 'This is your house-ruled version of a library spell.' : 'This is your own entry.') : 'Saving makes your own house-ruled version. The library text stays underneath; you can go back to it later.'}</p>`;
+    h += '<div class="dme-row">' + field('Name', 'n', v.n) + field('Level (0 = cantrip)', 'l', v.l, 'number') + field('School', 's', v.s) + '</div>';
+    h += '<div class="dme-row">' + field('Casting time', 't', v.t) + field('Range', 'r', v.r) + field('Components', 'c', v.c) + field('Duration', 'd', v.d) + '</div>';
+    h += '<div class="dme-row">' + field('Concentration', 'conc', v.conc, 'check') + field('Ritual', 'rit', v.rit, 'check') + '</div>';
+    h += field('What it does', 'desc', v.desc, 'textarea') + field('At higher levels', 'hi', v.hi || '', 'textarea');
+    let captured = null;
+    const buttons = isOwn ? [{ text: lib ? '↩ Back to library text' : '🗑 Delete this spell', result: 1001 }] : [];
+    const r = await c.callGenericPopup(`<div class="dme-wrap dme-form">${h}</div>`, c.POPUP_TYPE.CONFIRM, '', {
+        okButton: 'Save', cancelButton: 'Cancel', wide: true, large: true, allowVerticalScrolling: true, leftAlign: true, customButtons: buttons,
+        onClosing: (p) => { captured = {}; p.dlg.querySelectorAll('[data-f]').forEach((el) => { captured[el.getAttribute('data-f')] = readEl(el); }); return true; },
+    });
+    const sp = S.spells;
+    if (r === 1001 && isOwn) {
+        delete sp.custom[spellKey(v.n)];
+        if (!lib) for (const list of [sp.cantrips, sp.book, sp.prepared, sp.innate, ...(draft ? [draft.cantrips, draft.book, draft.prepared, draft.innate] : [])]) { const i = list.findIndex((x) => norm(x) === norm(v.n)); if (i >= 0) list.splice(i, 1); }
+        await commitEdit([lib ? `${v.n}: back to the library text` : `custom spell deleted: ${v.n}`]);
+        return;
+    }
+    if (r !== c.POPUP_RESULT.AFFIRMATIVE || !captured || !String(captured.n).trim()) return;
+    const entry = makeCustom(captured);
+    const oldKey = name ? spellKey(v.n) : null;
+    if (oldKey && oldKey !== spellKey(entry.n) && isOwn) {
+        delete sp.custom[oldKey];
+        for (const list of [sp.cantrips, sp.book, sp.prepared, sp.innate, ...(draft ? [draft.cantrips, draft.book, draft.prepared, draft.innate] : [])]) { const i = list.findIndex((x) => norm(x) === norm(v.n)); if (i >= 0) list[i] = entry.n; }
+    }
+    sp.custom[spellKey(entry.n)] = entry;
+    await commitEdit([`${name ? 'spell rules edited' : 'custom spell added'}: ${entry.n}`]);
+}
+
+// ---------------------------------------------------------------- people
 
 async function showPeople() {
     if (!S) return noCampaign();
@@ -623,44 +1111,98 @@ async function showPeople() {
     if (!rows.length) h += '<p class="dme-muted">Nobody yet.</p>';
     else {
         h += '<table><tr><th>Name</th><th>Attitude</th><th>Bond</th><th>Wants</th><th>Last seen</th></tr>';
-        for (const [n, p] of rows) h += `<tr><td><b>${esc(n)}</b>${p.companion ? ' <span class="dme-pill">companion</span>' : ''}${p.present ? ' <span class="dme-pill">here</span>' : ''}<div class="dme-muted">${esc(p.notes)}</div></td><td>${esc(p.attitude)}</td><td>${p.bond || 0}/5</td><td>${esc(p.wants)}</td><td>${p.lastSeen ? 'Day ' + p.lastSeen : ''}</td></tr>`;
+        for (const [n, p] of rows) h += `<tr><td><b>${esc(n)}</b>${p.companion ? ' <span class="dme-pill">companion</span>' : ''}${p.present ? ' <span class="dme-pill">here</span>' : ''}${p.companion && p.hpMax ? ` <span class="dme-pill">HP ${p.hp}/${p.hpMax}</span>` : ''}<div class="dme-muted">${esc(p.notes)}</div></td><td>${esc(p.attitude)}</td><td>${p.bond || 0}/5</td><td>${esc(p.wants)}</td><td>${p.lastSeen ? 'Day ' + p.lastSeen : ''}</td></tr>`;
         h += '</table>';
     }
-    return popup(h);
+    const r = await popup(h, { customButtons: [{ text: '✏️ Edit', result: 1001 }] });
+    if (r === 1001) await editPeople();
 }
+
+async function editPeople() {
+    const rows = Object.entries(S.people).map(([name, p]) => ({ name, ...p }));
+    const h = '<h3>People</h3>' + editTable('people', [
+        { k: 'name', label: 'Name' }, { k: 'attitude', label: 'Attitude', def: 'Indifferent' }, { k: 'bond', label: 'Bond', type: 'number', def: 0 },
+        { k: 'wants', label: 'Wants' }, { k: 'notes', label: 'Notes' }, { k: 'present', label: 'Here', type: 'check' }, { k: 'companion', label: 'Comp.', type: 'check' },
+        { k: 'hp', label: 'HP', type: 'number' }, { k: 'hpMax', label: 'Max', type: 'number' },
+    ], rows, '+ Add person');
+    const out = await formPopup(h);
+    if (!out) return;
+    const next = {}; const sum = [];
+    for (const r of out.tables.people) {
+        const name = String(r.name).trim(); if (!name) continue;
+        const old = S.people[name] || {};
+        next[name] = { ...old, attitude: r.attitude, bond: Math.max(0, Math.min(5, Number(r.bond) || 0)), wants: r.wants, notes: r.notes, present: !!r.present, companion: !!r.companion };
+        if (r.hpMax) { next[name].hp = Number(r.hp) || 0; next[name].hpMax = Number(r.hpMax) || 0; }
+        if (!S.people[name]) sum.push(`+${name}`);
+        else if (JSON.stringify(old) !== JSON.stringify(next[name])) sum.push(`${name} updated`);
+    }
+    for (const n of Object.keys(S.people)) if (!next[n]) sum.push(`-${n}`);
+    S.people = next;
+    await commitEdit(sum);
+}
+
+// ---------------------------------------------------------------- world, truths, rest, new day
 
 async function showWorld() {
     if (!S) return noCampaign();
     const sc = S.scene;
     let h = `<h3>Now</h3><p>Day ${sc.day}, Watch ${sc.watch}/6 · ${esc(sc.location)} (Danger ${sc.danger}) · ${esc(sc.mode)}<br>Renown ${sc.renown || 0} · Standing here ${sc.standing || 0}${sc.mode === 'Wilderness' && sc.travel ? '<br>' + esc(sc.travel) : ''}</p>`;
-    h += '<h3>What the city knows</h3>';
-    const active = S.fronts.filter((f) => f.status !== 'closed' && f.clock > 0);
-    if (!active.length) h += '<p class="dme-muted">Nothing stirring that anyone talks about yet.</p>';
-    for (const f of active) h += `<p><b>${esc(f.name)}</b> <span class="dme-pill">${f.clock}/${f.max || 8}</span><br>${esc(f.publicFace)}</p>`;
+    h += '<h3>What people are talking about</h3>';
+    const act = activeFronts().filter((f) => f.clock > 0);
+    if (!act.length) h += '<p class="dme-muted">Nothing anyone talks about yet.</p>';
+    for (const f of act) h += `<p><b>${esc(f.name)}</b> <span class="dme-pill">${f.clock}/${f.max || 8}</span>${f.region ? ` <span class="dme-muted">${esc(f.region)}</span>` : ''}<br>${esc(f.publicFace)}</p>`;
     if (S.clocks.length) h += `<h3>Clocks</h3><p>${S.clocks.map((c) => `<span class="dme-pill">${esc(c.name)} ${c.cur}/${c.max}${c.stage ? ' · ' + esc(c.stage) : ''}</span>`).join('')}</p>`;
     if (S.threats.length) h += `<h3>Open threats</h3><ul>${S.threats.map((t) => `<li>${esc(t.text)} <span class="dme-muted">(seen ${t.seen}×)</span></li>`).join('')}</ul>`;
     h += '<h3>World log</h3>';
     h += S.log.length ? `<ul>${S.log.slice(-25).reverse().map((e) => `<li><b>Day ${e.day}</b> — ${esc(e.text)}</li>`).join('')}</ul>` : '<p class="dme-muted">Empty.</p>';
     h += `<h3>Recent changes</h3><ul>${S.ledger.slice(-15).reverse().map((e) => `<li><span class="dme-muted">Day ${e.day}</span> ${esc(e.t)}</li>`).join('')}</ul>`;
-    return popup(h);
+    const r = await popup(h, { customButtons: [{ text: '✏️ Edit scene & clocks', result: 1001 }] });
+    if (r === 1001) await editWorld();
+}
+
+async function editWorld() {
+    const sc = S.scene;
+    let h = '<h3>Scene</h3><div class="dme-row">' + field('Day', 'day', sc.day, 'number') + field('Watch', 'watch', sc.watch, 'number') + field('Danger', 'danger', sc.danger, 'number') + field('Chaos', 'chaos', sc.chaos, 'number') + field('Tension', 'tension', sc.tension, 'number') + field('Renown', 'renown', sc.renown || 0, 'number') + field('Standing', 'standing', sc.standing || 0, 'number') + '</div>';
+    h += field('Location', 'location', sc.location) + field('Weapons drawn', 'weapons', sc.weapons);
+    h += `<div class="dme-row">${field('World Fronts to keep active', 'frontTarget', S.meta.frontTarget || FRONT_TARGET, 'number')}</div>`;
+    h += '<p class="dme-muted">Changing the day here does not roll the world. Use 🌅 New day for that.</p>';
+    h += '<h3>Clocks</h3>' + editTable('clocks', [{ k: 'name', label: 'Clock' }, { k: 'cur', label: 'Now', type: 'number', def: 0 }, { k: 'max', label: 'Max', type: 'number', def: 6 }, { k: 'stage', label: 'Stage' }], S.clocks, '+ Add clock');
+    h += '<h3>Open threats</h3>' + editTable('threats', [{ k: 'text', label: 'Threat' }, { k: 'seen', label: 'Seen', type: 'number', def: 1 }], S.threats, '+ Add threat');
+    const out = await formPopup(h);
+    if (!out) return;
+    const f = out.fields; const sum = [];
+    for (const k of ['day', 'watch', 'danger', 'chaos', 'tension', 'renown', 'standing']) if (Number(f[k]) !== Number(sc[k] || 0)) { sum.push(`${k} ${sc[k]}→${f[k]}`); sc[k] = Number(f[k]); }
+    for (const k of ['location', 'weapons']) if (f[k] !== sc[k]) { sum.push(`${k}: ${f[k]}`); sc[k] = f[k]; }
+    if (Number(f.frontTarget) !== (S.meta.frontTarget || FRONT_TARGET)) { S.meta.frontTarget = Math.max(0, Number(f.frontTarget) || 0); sum.push(`World Fronts kept active: ${S.meta.frontTarget}`); }
+    const clocks = out.tables.clocks.filter((c) => String(c.name).trim()).map((c) => ({ name: c.name.trim(), cur: Number(c.cur) || 0, max: Number(c.max) || 1, stage: c.stage || '' }));
+    if (JSON.stringify(clocks) !== JSON.stringify(S.clocks.map((c) => ({ name: c.name, cur: c.cur, max: c.max, stage: c.stage || '' })))) { S.clocks = clocks; sum.push('clocks updated'); }
+    const threats = out.tables.threats.filter((t) => String(t.text).trim()).map((t) => ({ text: t.text.trim(), seen: Number(t.seen) || 1 }));
+    if (JSON.stringify(threats) !== JSON.stringify(S.threats)) { S.threats = threats; sum.push('threats updated'); }
+    await commitEdit(sum);
 }
 
 async function showTruths() {
     if (!S) return noCampaign();
     const c = ctx();
-    const ok = await c.callGenericPopup('<div class="dme-wrap"><div class="dme-warn"><b>Spoilers.</b> These are the DM\'s hidden truths: secret rolls, true motives, and what is really behind the World Fronts. Open anyway?</div></div>', c.POPUP_TYPE.CONFIRM, '', { okButton: 'Show me', cancelButton: 'No' });
+    const ok = await c.callGenericPopup('<div class="dme-wrap"><div class="dme-warn"><b>Spoilers.</b> The DM\'s hidden truths: secret rolls, true motives, and what is really behind the World Fronts. Open anyway?</div></div>', c.POPUP_TYPE.CONFIRM, '', { okButton: 'Show me', cancelButton: 'No' });
     if (ok !== c.POPUP_RESULT.AFFIRMATIVE) return;
     let h = '<h3>Truths</h3>';
     h += S.truths.length ? `<table>${S.truths.map((t) => `<tr><td><b>${esc(t.key)}</b><div class="dme-muted">Day ${t.day}</div></td><td>${esc(t.text)}</td></tr>`).join('')}</table>` : '<p class="dme-muted">None recorded.</p>';
-    const fr = S.fronts.filter((f) => f.truth);
-    if (fr.length) h += `<h3>Behind the Fronts</h3>${fr.map((f) => `<p><b>${esc(f.name)}</b> (${f.clock}/${f.max || 8}, ${esc(f.status || 'active')})<br>${esc(f.truth)}</p>`).join('')}`;
+    if (S.fronts.length) {
+        h += '<h3>World Fronts</h3>';
+        for (const f of S.fronts) {
+            h += `<details class="dme-spell"><summary><b>#${f.id} ${esc(f.name)}</b> <span class="dme-pill">${f.clock}/${f.max || 8}</span> <span class="dme-muted">${esc(f.status)} · ${esc(f.scale || '')} · Threat ${esc(f.threat || '?')} · born Day ${f.born || '?'}</span></summary>`;
+            for (const [k, label] of [['publicFace', 'Public face'], ['truth', 'Truth'], ['stages', 'Stages'], ['nextMove', 'Next move'], ['hooks', 'Hooks'], ['branches', 'Branches'], ['ending', 'Ending if ignored'], ['seed', 'Seed']]) if (f[k]) h += `<p><b>${label}:</b> ${esc(f[k])}</p>`;
+            h += '</details>';
+        }
+    }
     return popup(h);
 }
 
 async function doRest() {
     if (!S) return noCampaign();
     const c = ctx();
-    const r = await c.callGenericPopup('<div class="dme-wrap"><h3>Rest</h3><p>Short rest (1 hour) restores short-rest uses. Long rest (8 hours) restores short- and long-rest uses and removes one level of exhaustion.</p><p class="dme-muted">Hit points follow your gritty healing rules: tell Sasha where and how you rested, and she applies the HP.</p></div>', c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Cancel', customButtons: [{ text: 'Short rest', result: 1001 }, { text: 'Long rest', result: 1002 }] });
+    const r = await c.callGenericPopup('<div class="dme-wrap"><h3>Rest</h3><p>Short rest (1 hour) restores short-rest uses. Long rest (8 hours) restores short- and long-rest uses and removes one level of exhaustion.</p><p class="dme-muted">Hit points follow your house rules: tell the DM where and how you rested, and they apply the HP.</p></div>', c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Cancel', customButtons: [{ text: 'Short rest', result: 1001 }, { text: 'Long rest', result: 1002 }] });
     if (r !== 1001 && r !== 1002) return;
     const long = r === 1002;
     const restored = [];
@@ -676,73 +1218,201 @@ async function doRest() {
     await postNote(`🛏️ <b>${long ? 'Long' : 'Short'} rest.</b> ${esc(restored.join(', ') || 'Nothing to restore.')}`);
 }
 
+async function doNewDay() {
+    if (!S) return noCampaign();
+    const c = ctx();
+    const grow = activeFronts().length < (S.meta.frontTarget || FRONT_TARGET);
+    const ok = await c.callGenericPopup(`<div class="dme-wrap"><h3>🌅 New day</h3><p>Move to <b>Day ${S.scene.day + 1}</b>, Watch 1. The engine rolls the world's dice for the day (Chaos, World Fronts, Town Event, World Knocks), and the DM uses them in the next reply.${grow ? ' The world also grows a new World Front.' : ''}</p></div>`, c.POPUP_TYPE.CONFIRM, '', { okButton: 'Begin the day', cancelButton: 'Cancel' });
+    if (ok !== c.POPUP_RESULT.AFFIRMATIVE) return;
+    advanceDay();
+    refreshWorld();
+    const pub = S.log.filter((e) => e.day === S.scene.day).map((e) => e.text);
+    await postNote(`🌅 <b>Day ${S.scene.day} begins.</b> ${esc(pub.join(' ') || 'The world turns.')}`);
+    await runSpawnIfPending();
+}
+
+// ---------------------------------------------------------------- sync
+
+function recentChatText(n = SYNC_MESSAGES) {
+    const chat = ctx().chat || [];
+    const out = [];
+    for (let i = chat.length - 1; i >= 0 && out.length < n; i--) {
+        const m = chat[i];
+        if (!m || m.is_system) continue;
+        out.unshift(`${m.is_user ? 'PLAYER' : 'DM'} (${m.name}): ${String(m.mes || '').replace(/<[^>]+>/g, '').slice(0, 4000)}`);
+    }
+    return out.join('\n\n');
+}
+
+function stateSummaryForAI() {
+    return JSON.stringify({ scene: S.scene, pc: S.pc, uses: Object.values(S.res), items: S.items, coin: S.coin, prepared: S.spells.prepared, spellbook: S.spells.book, people: S.people, clocks: S.clocks, threats: S.threats, combat: S.combat, notes: S.notes });
+}
+
+async function doSync() {
+    if (!S) return noCampaign();
+    if (busy) return toast('Busy with another job; try again in a moment.', 'warning');
+    busy = true;
+    let ops;
+    try {
+        toast('Reading the recent story against the sheet…');
+        const toolDocs = TOOLS.filter((t) => !['dm_truth', 'dm_combat'].includes(t.name)).map((t) => `${t.name}: ${t.description} Args: ${JSON.stringify(t.properties)}`).join('\n');
+        const system = 'You audit a tabletop campaign tracker against the story. You answer with one JSON object and nothing else.';
+        const prompt = `TRACKER STATE (JSON):\n${stateSummaryForAI()}\n\nRECENT STORY (oldest first):\n${recentChatText()}\n\nTASK: find changes the story clearly shows that the tracker does not have, or has wrong: HP, conditions, uses spent, items gained or lost or moved, coin, spells prepared, people met or attitudes changed, who is present, scene (watch, location), clocks, threats. Only what the story states plainly; no guesses, no hidden facts. Never advance the day. Ignore anything the tracker already shows.\n\nTOOLS YOU MAY USE:\n${toolDocs}\n\nReturn: {"ops":[{"tool":"dm_item","args":{...},"why":"short quote or reason"}]}. Return {"ops":[]} if the tracker is right.`;
+        const j = extractJson(await askAI(system, prompt, 1500));
+        ops = Array.isArray(j?.ops) ? j.ops.filter((o) => TOOL[o.tool] && !['dm_truth', 'dm_combat'].includes(o.tool)).map((o) => { if (o.tool === 'dm_scene' && o.args) delete o.args.day; return o; }) : null;
+        if (!ops) throw new Error('The AI did not return a usable answer.');
+    } catch (e) {
+        busy = false;
+        return toast(`Sync failed: ${e.message}`, 'error');
+    }
+    busy = false;
+    if (!ops.length) return toast('Sync: the sheet matches the story.', 'success');
+    const c = ctx();
+    let chosen = null;
+    const html = `<div class="dme-wrap"><h3>🔁 Sync: proposed fixes</h3><p class="dme-muted">Untick anything you don't want.</p>${ops.map((o, i) => `<label class="dme-op"><input type="checkbox" data-i="${i}" checked> <b>${esc(TOOL[o.tool].displayName)}</b>: ${esc(Object.entries(o.args || {}).map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : v}`).join(', '))}<div class="dme-muted">${esc(o.why || '')}</div></label>`).join('')}</div>`;
+    const r = await c.callGenericPopup(html, c.POPUP_TYPE.CONFIRM, '', {
+        okButton: 'Apply', cancelButton: 'Cancel', wide: true, allowVerticalScrolling: true, leftAlign: true,
+        onClosing: (p) => { chosen = [...p.dlg.querySelectorAll('input[data-i]')].filter((x) => x.checked).map((x) => ops[Number(x.getAttribute('data-i'))]); return true; },
+    });
+    if (r !== c.POPUP_RESULT.AFFIRMATIVE || !chosen?.length) return;
+    const results = [];
+    for (const o of chosen) {
+        try { results.push(TOOL[o.tool].action(o.args || {})); } catch (e) { results.push(`✗ ${o.tool}: ${e.message}`); }
+    }
+    refreshWorld();
+    await postNote(`🔁 <b>Synced:</b> ${esc(results.join(' · '))}`);
+}
+
 // ---------------------------------------------------------------- setup
 
 async function loadPreset(file) {
-    const url = new URL(`./presets/${file}`, import.meta.url);
-    const res = await fetch(url);
+    const res = await fetch(new URL(`./presets/${file}`, import.meta.url));
     if (!res.ok) throw new Error(`Could not load preset ${file}`);
     return res.json();
-}
-
-function hydrate(obj) {
-    const base = blankState();
-    const s = { ...base, ...obj };
-    s.meta = { ...base.meta, ...(obj.meta || {}) };
-    s.scene = { ...base.scene, ...(obj.scene || {}) };
-    s.pc = { ...base.pc, ...(obj.pc || {}) };
-    s.coin = { ...base.coin, ...(obj.coin || {}) };
-    s.spells = { ...base.spells, ...(obj.spells || {}) };
-    s.notes = { ...base.notes, ...(obj.notes || {}) };
-    s.recent = { ...base.recent, ...(obj.recent || {}) };
-    for (const [k, r] of Object.entries(s.res)) { delete s.res[k]; s.res[norm(r.label || k)] = { label: r.label || k, cur: r.cur ?? r.max ?? 0, max: r.max ?? 0, reset: r.reset || 'long' }; }
-    return s;
 }
 
 async function startCampaign(obj, label) {
     const c = ctx();
     S = hydrate(obj);
+    S.meta.label = label || S.meta.label;
     S.meta.worldText = '';
     refreshWorld();
     c.chatMetadata.dme_base = clone(S);
     await c.saveMetadata();
-    await postNote(`🆕 <b>Campaign started</b> — ${esc(label)}. Open the ✨ wand menu → DM Engine for the sheet, spells, people, world, and rests.`);
+    await postNote(`🆕 <b>Campaign started</b> — ${esc(S.meta.label || S.pc.name)}. The icons by the chat box (📜 ✨ 👥 🌍 🎲) open the sheet, spells, people, world, and the DM Engine menu.`);
+}
+
+const SETUP_SCHEMA = `{
+ "setting": "where and when, and the tone, in one or two sentences",
+ "scene": {"day":1,"watch":1,"location":"","danger":1,"mode":"Settlement","chaos":5,"tension":0,"weapons":"none"},
+ "pc": {"name":"","hp":0,"hpMax":0,"temp":0,"conditions":[],"exhaustion":0},
+ "res": [{"label":"1st-level slots","cur":4,"max":4,"reset":"long"}],
+ "items": [{"name":"","qty":1,"where":"worn | carried | a container name | a place","note":""}],
+ "coin": {"pp":0,"gp":0,"sp":0,"cp":0},
+ "spells": {"cantrips":[],"book":[],"prepared":[],"innate":[],"prepMax":0},
+ "notes": {"pursuits":[],"debts":[],"injuries":[]},
+ "people": {"Name":{"companion":true,"attitude":"","bond":0,"hp":0,"hpMax":0,"present":true,"notes":""}},
+ "clocks": [{"name":"","cur":0,"max":6,"stage":""}]
+}`;
+
+async function newCampaignWizard() {
+    const c = ctx();
+    const persona = c.powerUserSettings?.persona_description || '';
+    let h = '<h3>🆕 New campaign</h3><p class="dme-muted">Describe the start in plain words. The engine also reads your persona (character sheet). The AI turns both into the opening state, and you check it before it starts.</p>';
+    h += field('Campaign name', 'label', '');
+    h += field('Setting and tone (where, when, what kind of story)', 'setting', '', 'textarea');
+    h += field('Starting situation: HP, uses already spent, what they wear and carry and where it is, coin, spells known and prepared, companions, any clocks', 'start', '', 'textarea');
+    h += `<p class="dme-muted">Persona found: ${persona ? `${persona.length} characters` : '<b>none</b> (fill in your persona first for best results)'}.</p>`;
+    const out = await formPopup(h, { okText: 'Build it' });
+    if (!out) return;
+    for (;;) {
+        let state;
+        busy = true;
+        try {
+            toast('Building the opening state…');
+            const system = 'You convert a tabletop RPG character sheet and a starting situation into JSON for a campaign tracker. You answer with one JSON object and nothing else.';
+            const prompt = `CHARACTER SHEET (the player's persona):\n${persona || '(none)'}\n\nSETTING: ${out.fields.setting || '(not given)'}\n\nSTARTING SITUATION (wins over the sheet where they differ):\n${out.fields.start || '(not given: use the sheet at full health and full uses)'}\n\nRULES\n- res: every limited use on the sheet: each spell-slot level, per-rest features, racial spells, companion uses ("Companion: power"), and pools. cur = uses left now, max = full, reset = "short", "long", or "none".\n- items: everything worn or carried, plus anything the situation says is elsewhere (where = the place). A container's contents get where = the container's name.\n- spells: names only, as printed. Cantrips in "cantrips"; leveled spells known in "book"; today's prepared in "prepared"; spells cast without slots (racial, feat, innate) in "innate". prepMax = how many they can prepare (0 if not a preparer).\n- people: only companions and people the situation names.\n- Leave out anything you don't know rather than inventing it.\n\nReturn exactly this shape:\n${SETUP_SCHEMA}`;
+            const j = extractJson(await askAI(system, prompt, 3000));
+            if (!j || !j.pc) throw new Error('The AI did not return a usable sheet.');
+            state = hydrate({ ...j, meta: { setting: j.setting || out.fields.setting || '' } });
+            if (!state.pc.name || state.pc.name === 'PC') state.pc.name = c.name1 || 'PC';
+        } catch (e) {
+            busy = false;
+            toast(`Could not build the sheet: ${e.message}`, 'error');
+            return;
+        }
+        busy = false;
+        const missing = [...state.spells.cantrips, ...state.spells.book, ...state.spells.innate].filter((n) => !findSpell(n, state.spells.custom));
+        const prev = S; S = state;
+        let p = `<h3>Check the opening state</h3><p>${esc(state.pc.name)} · HP ${state.pc.hp}/${state.pc.hpMax} · ${esc(state.scene.location || 'no location')} · Day ${state.scene.day}</p>`;
+        p += `<p><b>Uses:</b> ${pills(Object.values(state.res).map(fmtRes))}</p>`;
+        p += `<p><b>Items:</b> ${pills(state.items.map((i) => `${itemText(i)} [${i.where}]`))}</p>`;
+        p += `<p><b>Coin:</b> ${esc(coinText())}</p>`;
+        p += `<p><b>Cantrips:</b> ${pills(state.spells.cantrips)}</p><p><b>Spellbook:</b> ${pills(state.spells.book)}</p><p><b>Prepared:</b> ${pills(state.spells.prepared)}</p>${state.spells.innate.length ? `<p><b>Innate:</b> ${pills(state.spells.innate)}</p>` : ''}`;
+        p += `<p><b>People:</b> ${pills(Object.keys(state.people))}</p><p><b>Clocks:</b> ${pills(state.clocks.map((x) => `${x.name} ${x.cur}/${x.max}`))}</p>`;
+        if (missing.length) p += `<div class="dme-warn">Not in the free 2024 rules library (homebrew or other books): <b>${esc(missing.join(', '))}</b>. After starting, the engine writes their rules from your sheet; check and edit them in ✨ → Manage spells.</div>`;
+        p += '<p class="dme-muted">Anything small that is off, fix after starting with the ✏️ Edit buttons.</p>';
+        S = prev;
+        const r = await c.callGenericPopup(`<div class="dme-wrap">${p}</div>`, c.POPUP_TYPE.CONFIRM, '', { okButton: 'Start the campaign', cancelButton: 'Cancel', wide: true, large: true, allowVerticalScrolling: true, leftAlign: true, customButtons: [{ text: 'Try again', result: 1001 }] });
+        if (r === 1001) continue;
+        if (r !== c.POPUP_RESULT.AFFIRMATIVE) return;
+        await startCampaign(state, out.fields.label || state.pc.name);
+        if (missing.length) await writeMissingSpells(missing, persona);
+        return;
+    }
+}
+
+async function writeMissingSpells(names, persona) {
+    busy = true;
+    try {
+        toast(`Writing rules for ${names.length} spell(s) not in the library…`);
+        const system = 'You write concise, accurate D&D 2024 (5.5e) spell entries. You answer with one JSON object and nothing else.';
+        const prompt = `Write a rules entry for each of these spells: ${names.join(', ')}.\nIf the character sheet below describes one of them, follow the sheet. Otherwise use the official rules as you know them, in your own words, keeping every number.\nCHARACTER SHEET:\n${persona || '(none)'}\n\nReturn {"spells":[{"n":"name","l":level (0 = cantrip),"s":"school","t":"casting time","r":"range","c":"components","d":"duration","conc":true|false,"rit":true|false,"desc":"what it does, 1-4 sentences with all numbers","hi":"higher levels or empty"}]}`;
+        const j = extractJson(await askAI(system, prompt, 2500));
+        const list = Array.isArray(j?.spells) ? j.spells : [];
+        for (const s of list) if (s?.n) { const e = makeCustom(s); S.spells.custom[spellKey(e.n)] = e; }
+        S = hydrate(S);
+        refreshWorld();
+        await postNote(`📚 <b>Spell rules written</b> for ${esc(list.map((s) => s.n).join(', ') || 'none')}. Check them in ✨ Spells; correct any in Manage spells (✏️).`);
+    } catch (e) {
+        toast(`Could not write the missing spells: ${e.message}. Add them in Manage spells.`, 'warning');
+    } finally { busy = false; }
 }
 
 async function showSetup() {
     const c = ctx();
     const r = await c.callGenericPopup(`<div class="dme-wrap"><h3>DM Engine setup</h3>
         <p>${S ? 'This chat already has a campaign. Starting a new one replaces its state from this point on.' : 'This chat has no campaign yet.'}</p>
-        <p><b>Start Askyl</b> loads Askyl's opening state (Day 1, wounded, her gear held by her captors; World Fronts empty so the world builds itself).</p>
-        <p><b>Edit raw state</b> lets you correct anything by hand (JSON).</p>
-        <p class="dme-muted">DM Engine ${VERSION}</p></div>`,
-    c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Close', customButtons: [{ text: 'Start Askyl', result: 1001 }, { text: 'Edit raw state', result: 1002 }, { text: 'Clear this chat\'s campaign', result: 1003 }] });
-    if (r === 1001) {
-        if (S) {
-            const ok = await c.callGenericPopup('Replace this chat\'s campaign with a fresh Askyl start?', c.POPUP_TYPE.CONFIRM);
-            if (ok !== c.POPUP_RESULT.AFFIRMATIVE) return;
-        }
-        try { await startCampaign(await loadPreset('askyl.json'), 'Askyl in Menzoberranzan'); } catch (e) { toastr.error(e.message, 'DM Engine'); }
-    } else if (r === 1002) {
-        const text = await c.callGenericPopup('Edit the state (JSON). Be careful: invalid JSON is rejected.', c.POPUP_TYPE.INPUT, JSON.stringify(S || blankState(), null, 2), { rows: 30, wide: true, large: true, okButton: 'Save' });
+        <p><b>🆕 New campaign</b>: describe the start in plain words; the engine reads your persona and builds the sheet for you to check.</p>
+        <p><b>Start Askyl</b>: Askyl's ready-made opening (captive in Menzoberranzan; no World Fronts yet, so the world builds itself).</p>
+        <p><b>Edit raw state</b>: every value as JSON, for anything the ✏️ buttons don't cover.</p>
+        <p class="dme-muted">DM Engine ${VERSION} · spell library: SRD 5.2, ${LIB.size} spells (CC-BY-4.0, Wizards of the Coast)</p></div>`,
+    c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Close', customButtons: [{ text: '🆕 New campaign', result: 1001 }, { text: 'Start Askyl', result: 1002 }, { text: 'Edit raw state', result: 1003 }, { text: 'Clear campaign', result: 1004 }] });
+    const confirmReplace = async () => !S || (await c.callGenericPopup('Replace this chat\'s campaign?', c.POPUP_TYPE.CONFIRM)) === c.POPUP_RESULT.AFFIRMATIVE;
+    if (r === 1001) { if (await confirmReplace()) await newCampaignWizard(); }
+    else if (r === 1002) {
+        if (!(await confirmReplace())) return;
+        try { await startCampaign(await loadPreset('askyl.json'), 'Askyl in Menzoberranzan'); } catch (e) { toast(e.message, 'error'); }
+    } else if (r === 1003) {
+        const text = await c.callGenericPopup('Edit the state (JSON). Invalid JSON is rejected.', c.POPUP_TYPE.INPUT, JSON.stringify(S || blankState(), null, 2), { rows: 30, wide: true, large: true, okButton: 'Save' });
         if (typeof text !== 'string' || !text.trim()) return;
         let obj;
-        try { obj = JSON.parse(text); } catch (e) { toastr.error('That is not valid JSON. Nothing was changed.', 'DM Engine'); return; }
+        try { obj = JSON.parse(text); } catch { toast('That is not valid JSON. Nothing was changed.', 'error'); return; }
         const wasEmpty = !S;
         S = hydrate(obj);
         if (wasEmpty) { c.chatMetadata.dme_base = clone(S); await c.saveMetadata(); }
         ledger('State edited by the player');
         refreshWorld();
         await postNote('✏️ <b>State edited by the player.</b>');
-    } else if (r === 1003) {
-        const ok = await c.callGenericPopup('Remove the DM Engine campaign from this chat? Old snapshots stay in past messages but the engine will treat this chat as empty from now on.', c.POPUP_TYPE.CONFIRM);
+    } else if (r === 1004) {
+        const ok = await c.callGenericPopup('Remove the DM Engine campaign from this chat?', c.POPUP_TYPE.CONFIRM);
         if (ok !== c.POPUP_RESULT.AFFIRMATIVE) return;
         delete c.chatMetadata.dme_base;
         await c.saveMetadata();
         for (const m of c.chat) if (m?.extra?.dme) delete m.extra.dme;
         await c.saveChat();
         S = null; updateInjections();
-        toastr.info('Campaign removed from this chat.', 'DM Engine');
+        toast('Campaign removed from this chat.');
     }
 }
 
@@ -752,22 +1422,19 @@ async function openHub() {
     const c = ctx();
     const buttons = [
         ['📜 Sheet', showSheet], ['✨ Spells & uses', showSpells], ['👥 People', showPeople], ['🌍 World', showWorld],
-        ['🛏️ Rest', doRest], ['🔒 Truths', showTruths], ['⚙️ Setup', showSetup],
+        ['🛏️ Rest', doRest], ['🌅 New day', doNewDay], ['🔁 Sync', doSync], ['🔒 Truths', showTruths], ['⚙️ Setup', showSetup],
     ];
     const id = `dme_hub_${Date.now()}`;
     const html = `<div class="dme-wrap"><h3>DM Engine</h3>${S ? `<p class="dme-muted">${esc(S.pc.name)} · Day ${S.scene.day}, Watch ${S.scene.watch}/6 · HP ${S.pc.hp}/${S.pc.hpMax}</p>` : '<p class="dme-muted">No campaign in this chat.</p>'}<div class="dme-hub" id="${id}">${buttons.map((b, i) => `<div class="menu_button" data-i="${i}">${b[0]}</div>`).join('')}</div></div>`;
-    let hub;
-    const p = c.callGenericPopup(html, c.POPUP_TYPE.DISPLAY, '', {
-        wide: false, large: false, onOpen: (pp) => {
-            hub = pp;
+    await c.callGenericPopup(html, c.POPUP_TYPE.DISPLAY, '', {
+        onOpen: (pp) => {
             pp.dlg.querySelectorAll(`#${id} .menu_button`).forEach((el) => el.addEventListener('click', async () => {
                 const fn = buttons[Number(el.getAttribute('data-i'))][1];
-                await hub.complete(c.POPUP_RESULT.CANCELLED);
+                await pp.complete(c.POPUP_RESULT.CANCELLED);
                 await fn();
             }));
         },
     });
-    await p;
 }
 
 function addMenuButton() {
@@ -777,8 +1444,7 @@ function addMenuButton() {
     el.className = 'list-group-item flex-container flexGap5';
     el.innerHTML = '<div class="fa-solid fa-dice-d20 extensionsMenuExtensionButton"></div><span>DM Engine</span>';
     el.addEventListener('click', openHub);
-    const menu = document.getElementById('extensionsMenu');
-    if (menu) menu.appendChild(el);
+    document.getElementById('extensionsMenu')?.appendChild(el);
 }
 
 function addQuickIcons() {
@@ -812,6 +1478,8 @@ function registerCommands() {
     cmd('dm-people', showPeople, 'Show people met.');
     cmd('dm-world', showWorld, 'Show the world.');
     cmd('dm-rest', doRest, 'Take a short or long rest.');
+    cmd('dm-newday', doNewDay, 'Begin a new day: the engine rolls the world.');
+    cmd('dm-sync', doSync, 'Check the sheet against the recent story.');
     cmd('dm-setup', showSetup, 'DM Engine setup.');
 }
 
@@ -820,7 +1488,6 @@ function registerCommands() {
 function onChatChanged() { loadStateFromChat(); updateInjections(); }
 
 function onGenerationStarted(type) {
-    // On a swipe the last message is being replaced: use the state from before it.
     loadStateFromChat({ excludeLast: type === 'swipe' });
     updateInjections();
 }
@@ -833,7 +1500,6 @@ function onToolCallsPerformed() {
 
 async function onMessageReceived() {
     if (dirty && S) {
-        // A tool changed state but no tool message carried it (should be rare): stamp the reply.
         const chat = ctx().chat;
         stampMessage(chat[chat.length - 1]);
         await ctx().saveChat();
@@ -841,9 +1507,18 @@ async function onMessageReceived() {
     updateInjections();
 }
 
+function onGenerationEnded() {
+    // A day advanced by the DM may leave a new World Front to grow.
+    setTimeout(() => { runSpawnIfPending(); }, 800);
+}
+
+// exposed for testing and power users
+globalThis.DMEngine = { get state() { return S; }, set state(v) { S = v; }, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld };
+
 jQuery(async () => {
     const c = ctx();
     const ev = c.eventTypes || c.event_types;
+    await loadLibrary();
     registerTools();
     registerCommands();
     addMenuButton();
@@ -854,6 +1529,7 @@ jQuery(async () => {
     c.eventSource.on(ev.GENERATION_STARTED, onGenerationStarted);
     c.eventSource.on(ev.TOOL_CALLS_PERFORMED, onToolCallsPerformed);
     c.eventSource.on(ev.MESSAGE_RECEIVED, onMessageReceived);
+    if (ev.GENERATION_ENDED) c.eventSource.on(ev.GENERATION_ENDED, onGenerationEnded);
     onChatChanged();
     console.log(`[DM Engine] ${VERSION} loaded`);
 });

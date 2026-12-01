@@ -13,3 +13,24 @@
 
 .dme-quick { opacity: 0.7; }
 .dme-quick:hover { opacity: 1; }
+
+/* 0.2: forms, editors, spells */
+.dme-form .dme-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-bottom: 6px; }
+.dme-form .dme-field { display: flex; flex-direction: column; gap: 2px; flex: 1 1 140px; margin-bottom: 6px; }
+.dme-form .dme-field > span { font-size: 0.85em; opacity: 0.8; }
+.dme-form .dme-check { flex-direction: row; align-items: center; flex: 0 0 auto; gap: 6px; }
+.dme-form textarea { width: 100%; }
+.dme-form .dme-num { max-width: 6em; }
+.dme-edit { width: 100%; border-collapse: collapse; }
+.dme-edit td, .dme-edit th { padding: 2px 3px; }
+.dme-edit input[type=text], .dme-edit select { width: 100%; min-width: 5em; }
+.dme-edit tr.dme-deleted td { opacity: 0.35; text-decoration: line-through; }
+.dme-del, .dme-add, .dme-mini { display: inline-block; padding: 2px 8px; margin: 4px 0; cursor: pointer; }
+.dme-splist { max-height: 55vh; overflow-y: auto; }
+.dme-sprow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--SmartThemeBorderColor, #444); }
+.dme-sprow details { flex: 1 1 260px; }
+.dme-sprow label { white-space: nowrap; font-size: 0.9em; }
+.dme-pad { display: inline-block; width: 5.5em; }
+.dme-spell { margin: 3px 0; padding: 3px 0; border-bottom: 1px dotted var(--SmartThemeBorderColor, #444); }
+.dme-spell summary { cursor: pointer; }
+.dme-op { display: block; padding: 4px 0; border-bottom: 1px dotted var(--SmartThemeBorderColor, #444); }

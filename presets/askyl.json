@@ -229,14 +229,26 @@
     "cp": 0
   },
   "spells": {
+    "cantrips": [
+      "Mending",
+      "Mold Earth",
+      "Prestidigitation",
+      "Guidance",
+      "Minor Illusion",
+      "Shocking Grasp",
+      "Shape Water",
+      "Mage Hand",
+      "Mind Sliver",
+      "Dancing Lights"
+    ],
     "book": [
       "Shield",
       "Silvery Barbs",
-      "Detect Magic (R)",
-      "Alarm (R)",
+      "Detect Magic",
+      "Alarm",
       "Disguise Self",
-      "Comprehend Languages (R)",
-      "Find Familiar (R)",
+      "Comprehend Languages",
+      "Find Familiar",
       "Misty Step",
       "Invisibility",
       "Shadow Blade",
@@ -250,7 +262,7 @@
       "Vampiric Touch",
       "Nondetection",
       "Glyph of Warding",
-      "Leomund's Tiny Hut (R)"
+      "Tiny Hut"
     ],
     "prepared": [
       "Shield",
@@ -263,7 +275,129 @@
       "Fly",
       "Lightning Bolt",
       "Summon Construct"
-    ]
+    ],
+    "innate": [
+      "Counterspell",
+      "Dispel Magic",
+      "Faerie Fire",
+      "Darkness",
+      "Levitate"
+    ],
+    "prepMax": 10,
+    "custom": {
+      "mold earth": {
+        "n": "Mold Earth",
+        "l": 0,
+        "s": "Transmutation",
+        "t": "Action",
+        "r": "30 feet",
+        "c": "S",
+        "d": "Instantaneous or 1 hour",
+        "conc": false,
+        "rit": false,
+        "desc": "Shapes a 5-foot cube of loose earth: dig it out and set it down up to 5 feet away; make or remove Difficult Terrain; or draw shapes or colours in it for 1 hour. Up to two lasting effects at once. Seals caches without tool marks.",
+        "hi": "",
+        "custom": true
+      },
+      "shape water": {
+        "n": "Shape Water",
+        "l": 0,
+        "s": "Transmutation",
+        "t": "Action",
+        "r": "30 feet",
+        "c": "S",
+        "d": "Instantaneous or 1 hour",
+        "conc": false,
+        "rit": false,
+        "desc": "Works a 5-foot cube of water: move or flow it up to 5 feet (no force to cause damage); shape it into simple animated forms for 1 hour; change its colour or clarity for 1 hour; or freeze it for 1 hour if no creature is in it. Up to two lasting effects. Quenches a blade, ices a lock or hinge, jams a door with a frozen wedge.",
+        "hi": "",
+        "custom": true
+      },
+      "mind sliver": {
+        "n": "Mind Sliver",
+        "l": 0,
+        "s": "Enchantment",
+        "t": "Action",
+        "r": "60 feet",
+        "c": "V",
+        "d": "1 round",
+        "conc": false,
+        "rit": false,
+        "desc": "One creature makes an Intelligence saving throw or takes 2d6 Psychic damage (at her level) and subtracts 1d4 from the next saving throw it makes before the end of her next turn.",
+        "hi": "",
+        "custom": true
+      },
+      "silvery barbs": {
+        "n": "Silvery Barbs",
+        "l": 1,
+        "s": "Enchantment",
+        "t": "Reaction, when a creature she can see within 60 feet succeeds on a D20 Test",
+        "r": "60 feet",
+        "c": "V",
+        "d": "Instantaneous",
+        "conc": false,
+        "rit": false,
+        "desc": "The triggering creature rerolls the d20 and must use the lower result. Then she gives one creature within 60 feet (herself included) Advantage on its next attack roll, ability check, or saving throw within 1 minute.",
+        "hi": "",
+        "custom": true
+      },
+      "shadow blade": {
+        "n": "Shadow Blade",
+        "l": 2,
+        "s": "Illusion",
+        "t": "Bonus Action",
+        "r": "Self",
+        "c": "V, S",
+        "d": "Concentration, up to 1 minute",
+        "conc": true,
+        "rit": false,
+        "desc": "A sword of solid shadow forms in her hand: a Simple Melee weapon she is proficient with, 2d8 Psychic damage, Finesse, Light, Thrown (20/60). Attacks with it have Advantage against a target in Dim Light or Darkness. If it leaves her hand it vanishes at the end of the turn; she can summon it again as a Bonus Action.",
+        "hi": "3d8 at 3rd-4th level slots, 4d8 at 5th-6th, 5d8 at 7th+.",
+        "custom": true
+      },
+      "summon construct": {
+        "n": "Summon Construct",
+        "l": 3,
+        "s": "Conjuration",
+        "t": "Action",
+        "r": "90 feet",
+        "c": "V, S, M (an ornate stone-and-metal lockbox worth 400+ GP)",
+        "d": "Concentration, up to 1 hour",
+        "conc": true,
+        "rit": false,
+        "desc": "A construct spirit of clay, metal, or stone appears in an unoccupied space. Medium, AC 16, HP 40, Speed 30 ft; Slam +9 to hit, 1d8+7 Bludgeoning. Clay: when damaged, it can Slam as a Reaction. Metal: a creature that hits it in melee takes 1d10 Fire. Stone: creatures that start their turn within 10 ft make a Wisdom save or can't take Reactions and move at half Speed. It shares her Initiative and acts right after her, obeying her commands (no action needed); without commands it defends itself.",
+        "hi": "AC +1 and HP +15 per slot level above 3rd; one extra Slam per two levels above 3rd.",
+        "custom": true
+      },
+      "counterspell": {
+        "n": "Counterspell",
+        "l": 3,
+        "s": "Abjuration",
+        "t": "Reaction, when she sees a creature within 60 feet casting a spell",
+        "r": "60 feet",
+        "c": "S",
+        "d": "Instantaneous",
+        "conc": false,
+        "rit": false,
+        "desc": "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): roll d20 + 9 vs DC 10 + the spell's level. Success: the spell fails, and she stores its level in the reservoir.",
+        "hi": "",
+        "custom": true
+      },
+      "dispel magic": {
+        "n": "Dispel Magic",
+        "l": 3,
+        "s": "Abjuration",
+        "t": "Action",
+        "r": "120 feet",
+        "c": "V, S",
+        "d": "Instantaneous",
+        "conc": false,
+        "rit": false,
+        "desc": "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): choose a creature, object, or magical effect. For each spell on it, roll d20 + 9 vs DC 10 + that spell's level; on a success the spell ends and she stores its level in the reservoir.",
+        "hi": "",
+        "custom": true
+      }
+    }
   },
   "notes": {
     "pursuits": [
@@ -308,5 +442,10 @@
   "truths": [],
   "log": [],
   "combat": null,
-  "ledger": []
+  "ledger": [],
+  "meta": {
+    "label": "Askyl in Menzoberranzan",
+    "setting": "Menzoberranzan and the surrounding Underdark, Forgotten Realms, 1480s DR: a drow city of matriarchal houses, Lolth's temple, and Sorcere. Grimdark political fantasy.",
+    "frontTarget": 5
+  }
 }
