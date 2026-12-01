@@ -1,0 +1,326 @@
+{
+  "v": 1,
+  "scene": {
+    "day": 1,
+    "watch": 1,
+    "location": "where her captors hold her (set by the raid roll)",
+    "danger": 3,
+    "mode": "Settlement",
+    "chaos": 5,
+    "tension": 1
+  },
+  "pc": {
+    "name": "Askyl",
+    "hp": 18,
+    "hpMax": 48,
+    "temp": 0,
+    "conditions": [],
+    "exhaustion": 0,
+    "deathSaves": {
+      "s": 0,
+      "f": 0
+    }
+  },
+  "res": {
+    "Lucky": {
+      "label": "Lucky",
+      "cur": 3,
+      "max": 3,
+      "reset": "long"
+    },
+    "1st-level slots": {
+      "label": "1st-level slots",
+      "cur": 2,
+      "max": 4,
+      "reset": "long"
+    },
+    "2nd-level slots": {
+      "label": "2nd-level slots",
+      "cur": 1,
+      "max": 3,
+      "reset": "long"
+    },
+    "3rd-level slots": {
+      "label": "3rd-level slots",
+      "cur": 2,
+      "max": 3,
+      "reset": "long"
+    },
+    "Arcane Recovery": {
+      "label": "Arcane Recovery",
+      "cur": 1,
+      "max": 1,
+      "reset": "long"
+    },
+    "Quiet Casting": {
+      "label": "Quiet Casting",
+      "cur": 3,
+      "max": 3,
+      "reset": "long"
+    },
+    "Counterspell/Dispel": {
+      "label": "Counterspell/Dispel",
+      "cur": 3,
+      "max": 5,
+      "reset": "long"
+    },
+    "Reservoir": {
+      "label": "Reservoir",
+      "cur": 5,
+      "max": 18,
+      "reset": "none"
+    },
+    "Faerie Fire": {
+      "label": "Faerie Fire",
+      "cur": 1,
+      "max": 1,
+      "reset": "long"
+    },
+    "Darkness": {
+      "label": "Darkness",
+      "cur": 1,
+      "max": 1,
+      "reset": "long"
+    },
+    "Levitate": {
+      "label": "Levitate",
+      "cur": 1,
+      "max": 1,
+      "reset": "long"
+    },
+    "Drizzle: Sleep Dust": {
+      "label": "Drizzle: Sleep Dust",
+      "cur": 3,
+      "max": 3,
+      "reset": "long"
+    },
+    "Drizzle: Cage Lightning": {
+      "label": "Drizzle: Cage Lightning",
+      "cur": 1,
+      "max": 1,
+      "reset": "long"
+    }
+  },
+  "items": [
+    {
+      "name": "Violet Scarf",
+      "qty": 1,
+      "where": "worn",
+      "note": "Cloak of Elvenkind, reskinned: raised over head and face, advantage on Stealth, disadvantage on Perception to see her",
+      "attuned": true
+    },
+    {
+      "name": "Amulet of Nondetection",
+      "qty": 1,
+      "where": "worn",
+      "note": "under her collar; hidden from divination and scrying",
+      "attuned": false
+    },
+    {
+      "name": "Tower clothes",
+      "qty": 1,
+      "where": "worn",
+      "note": "black halter with silver clasp, crossed belts with empty sheaths, bracers, silver earrings",
+      "attuned": false
+    },
+    {
+      "name": "Scimitar +1",
+      "qty": 1,
+      "where": "held by her captors",
+      "note": "her own make; mastery Nick",
+      "attuned": false
+    },
+    {
+      "name": "Shortsword +1",
+      "qty": 1,
+      "where": "held by her captors",
+      "note": "her own make; mastery Vex",
+      "attuned": false
+    },
+    {
+      "name": "Spellbook",
+      "qty": 1,
+      "where": "held by her captors",
+      "note": "in her own hand, 21 spells",
+      "attuned": false
+    },
+    {
+      "name": "Bag of Holding",
+      "qty": 1,
+      "where": "held by her captors",
+      "note": "its contents are listed under its own heading",
+      "attuned": false
+    },
+    {
+      "name": "Masterwork smith's tools",
+      "qty": 1,
+      "where": "Bag of Holding (held by her captors)",
+      "note": "travelling set: hammers, tongs, files, punches, fist-sized anvil",
+      "attuned": false
+    },
+    {
+      "name": "Masterwork thieves' tools",
+      "qty": 1,
+      "where": "Bag of Holding (held by her captors)",
+      "note": "",
+      "attuned": false
+    },
+    {
+      "name": "Calligrapher's inks, quills, spell-ink",
+      "qty": 1,
+      "where": "Bag of Holding (held by her captors)",
+      "note": "",
+      "attuned": false
+    },
+    {
+      "name": "Ornate stone-and-metal lockbox",
+      "qty": 1,
+      "where": "Bag of Holding (held by her captors)",
+      "note": "400 gp; focus for Summon Construct",
+      "attuned": false
+    },
+    {
+      "name": "Gold dust (50 gp)",
+      "qty": 1,
+      "where": "Bag of Holding (held by her captors)",
+      "note": "two castings of Arcane Lock",
+      "attuned": false
+    },
+    {
+      "name": "Powdered diamond (200 gp)",
+      "qty": 1,
+      "where": "Bag of Holding (held by her captors)",
+      "note": "one casting of Glyph of Warding",
+      "attuned": false
+    },
+    {
+      "name": "Steel bars",
+      "qty": 1,
+      "where": "Bag of Holding (held by her captors)",
+      "note": "10 lb",
+      "attuned": false
+    },
+    {
+      "name": "Silver wire",
+      "qty": 1,
+      "where": "Bag of Holding (held by her captors)",
+      "note": "1 lb",
+      "attuned": false
+    },
+    {
+      "name": "Mithral",
+      "qty": 1,
+      "where": "Bag of Holding (held by her captors)",
+      "note": "1 lb",
+      "attuned": false
+    },
+    {
+      "name": "The black-stone setting",
+      "qty": 1,
+      "where": "Bag of Holding (held by her captors)",
+      "note": "unfinished ring setting, no stone",
+      "attuned": false
+    },
+    {
+      "name": "Potion of Healing",
+      "qty": 1,
+      "where": "Bag of Holding (held by her captors)",
+      "note": "",
+      "attuned": false
+    },
+    {
+      "name": "Whetstone, oil, rags, tinderbox, 50 ft silk rope",
+      "qty": 1,
+      "where": "Bag of Holding (held by her captors)",
+      "note": "",
+      "attuned": false
+    }
+  ],
+  "coin": {
+    "pp": 0,
+    "gp": 0,
+    "sp": 0,
+    "cp": 0
+  },
+  "spells": {
+    "book": [
+      "Shield",
+      "Silvery Barbs",
+      "Detect Magic (R)",
+      "Alarm (R)",
+      "Disguise Self",
+      "Comprehend Languages (R)",
+      "Find Familiar (R)",
+      "Misty Step",
+      "Invisibility",
+      "Shadow Blade",
+      "Enhance Ability",
+      "Suggestion",
+      "Arcane Lock",
+      "Fly",
+      "Lightning Bolt",
+      "Summon Construct",
+      "Haste",
+      "Vampiric Touch",
+      "Nondetection",
+      "Glyph of Warding",
+      "Leomund's Tiny Hut (R)"
+    ],
+    "prepared": [
+      "Shield",
+      "Silvery Barbs",
+      "Misty Step",
+      "Invisibility",
+      "Shadow Blade",
+      "Enhance Ability",
+      "Suggestion",
+      "Fly",
+      "Lightning Bolt",
+      "Summon Construct"
+    ]
+  },
+  "notes": {
+    "pursuits": [
+      "Get her blades and her spellbook back.",
+      "Find out who is holding her, and what they want.",
+      "A forge, a door, and a lock she made herself."
+    ],
+    "debts": [],
+    "injuries": [
+      "Raid wound under the ribs, stitched (heals with rest)"
+    ]
+  },
+  "people": {
+    "Drizzle": {
+      "companion": true,
+      "attitude": "bonded",
+      "bond": 5,
+      "wants": "",
+      "notes": "mute sprite; missing at the start (fled the raid); returns per [DATA: DRIZZLE]",
+      "present": false,
+      "hp": 30,
+      "hpMax": 30,
+      "mood": "",
+      "position": "unknown"
+    }
+  },
+  "fronts": [],
+  "clocks": [
+    {
+      "name": "The Living Evidence",
+      "cur": 1,
+      "max": 12,
+      "stage": "Unknown",
+      "notes": "moves only per [DATA: THE LIVING EVIDENCE]"
+    }
+  ],
+  "threats": [],
+  "recent": {
+    "encounters": [],
+    "twists": []
+  },
+  "truths": [],
+  "log": [],
+  "combat": null,
+  "ledger": []
+}
