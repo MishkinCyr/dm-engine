@@ -40,3 +40,9 @@
 .dme-toggle { margin: 6px 0; }
 .dme-sprow { align-items: center; }
 .dme-pad { width: 5.8em; }
+
+/* Phones and narrow windows: only the d20 stays by the chat box; it opens the menu. */
+@media screen and (max-width: 1000px) {
+    #leftSendForm .dme-quick:not(#dme_quick_menu) { display: none !important; }
+    .dme-hub .menu_button { padding: 12px 6px; font-size: 1.05em; }
+}
