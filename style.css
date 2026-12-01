@@ -34,3 +34,9 @@
 .dme-spell { margin: 3px 0; padding: 3px 0; border-bottom: 1px dotted var(--SmartThemeBorderColor, #444); }
 .dme-spell summary { cursor: pointer; }
 .dme-op { display: block; padding: 4px 0; border-bottom: 1px dotted var(--SmartThemeBorderColor, #444); }
+
+.dme-sprow label, .dme-toggle { display: inline-flex !important; align-items: center; gap: 4px; margin: 0; }
+.dme-sprow input[type=checkbox], .dme-toggle input[type=checkbox] { margin: 0; }
+.dme-toggle { margin: 6px 0; }
+.dme-sprow { align-items: center; }
+.dme-pad { width: 5.8em; }

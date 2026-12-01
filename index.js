@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -989,7 +989,7 @@ async function manageSpells(draftIn = null, filters = null) {
     const c = ctx();
     const sp = S.spells;
     const draft = draftIn || { cantrips: [...sp.cantrips], book: [...sp.book], prepared: [...sp.prepared], innate: [...sp.innate], prepMax: sp.prepMax || 0 };
-    const flt = filters || { q: '', lvl: '', cls: 'Wizard' };
+    const flt = filters || { q: '', lvl: '', cls: 'Wizard', mine: (sp.book.length + sp.cantrips.length + sp.innate.length) > 0 };
     const all = () => {
         const m = new Map(LIB);
         for (const [k, v] of Object.entries(sp.custom)) m.set(k, v);
@@ -1003,8 +1003,9 @@ async function manageSpells(draftIn = null, filters = null) {
         <div class="dme-row">
           <input class="text_pole" id="dme_sp_q" placeholder="Search…" value="${esc(flt.q)}">
           <select class="text_pole" id="dme_sp_lvl"><option value="">Any level</option><option value="0">Cantrip</option>${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => `<option value="${l}" ${String(l) === flt.lvl ? 'selected' : ''}>${levelName(l)}</option>`).join('')}</select>
-          <select class="text_pole" id="dme_sp_cls"><option value="">Any class</option><option value="__known" ${flt.cls === '__known' ? 'selected' : ''}>Known only</option><option value="__custom" ${flt.cls === '__custom' ? 'selected' : ''}>My own entries</option>${classes.map((x) => `<option ${x === flt.cls ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
+          <select class="text_pole" id="dme_sp_cls"><option value="">Any class</option><option value="__custom" ${flt.cls === '__custom' ? 'selected' : ''}>My own entries</option>${classes.map((x) => `<option ${x === flt.cls ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>
         </div>
+        <label class="dme-toggle"><input type="checkbox" id="dme_sp_mine" ${flt.mine ? 'checked' : ''}> <b>Only spells ${esc(S.pc.name)} knows</b> <span class="dme-muted">(untick to browse the library and learn new ones)</span></label>
         <div class="dme-row">${field('Max prepared (0 = no limit)', 'prepMax', draft.prepMax, 'number')}<span class="dme-muted" id="dme_sp_count"></span></div>
         <p class="dme-muted">Known = in the spellbook (for cantrips: known). Prepared needs Known. Innate = cast without slots. ✏️ edits a spell's rules: on a library spell it makes your own house-ruled version, which the DM uses instead.</p>
         <div id="dme_sp_list" class="dme-splist"></div></div>`;
@@ -1012,14 +1013,16 @@ async function manageSpells(draftIn = null, filters = null) {
         okButton: 'Save', cancelButton: 'Cancel', wide: true, large: true, allowVerticalScrolling: true, leftAlign: true,
         customButtons: [{ text: '+ New custom spell', result: 1001 }],
         onOpen: (p) => {
-            const q = p.dlg.querySelector('#dme_sp_q'); const lv = p.dlg.querySelector('#dme_sp_lvl'); const cl = p.dlg.querySelector('#dme_sp_cls');
+            const q = p.dlg.querySelector('#dme_sp_q'); const lv = p.dlg.querySelector('#dme_sp_lvl'); const cl = p.dlg.querySelector('#dme_sp_cls'); const mine = p.dlg.querySelector('#dme_sp_mine');
             const list = p.dlg.querySelector('#dme_sp_list'); const count = p.dlg.querySelector('#dme_sp_count');
             const render = () => {
-                flt.q = q.value; flt.lvl = lv.value; flt.cls = cl.value;
+                flt.q = q.value; flt.lvl = lv.value; flt.cls = cl.value; flt.mine = mine.checked;
+                cl.disabled = flt.mine;
                 const qq = norm(q.value);
+                const isMine = (s) => has(draft.book, s.n) || has(draft.cantrips, s.n) || has(draft.innate, s.n);
                 const rows = all().filter((s) => (!qq || norm(s.n).includes(qq)) && (flt.lvl === '' || String(s.l) === flt.lvl)
-                    && (flt.cls === '' || (flt.cls === '__known' ? (has(draft.book, s.n) || has(draft.cantrips, s.n) || has(draft.innate, s.n))
-                        : flt.cls === '__custom' ? s.custom : (s.custom || (s.cl || []).includes(flt.cls))))).slice(0, 250);
+                    && (flt.mine ? isMine(s) : (flt.cls === '' || (flt.cls === '__custom' ? s.custom : (s.custom || (s.cl || []).includes(flt.cls))))))
+                    .sort((a, b) => flt.mine ? (Number(has(draft.prepared, b.n)) - Number(has(draft.prepared, a.n)) || a.l - b.l || a.n.localeCompare(b.n)) : 0).slice(0, 250);
                 list.innerHTML = rows.map((s) => {
                     const known = s.l === 0 ? has(draft.cantrips, s.n) : has(draft.book, s.n);
                     return `<div class="dme-sprow" data-n="${esc(s.n)}">
@@ -1029,7 +1032,7 @@ async function manageSpells(draftIn = null, filters = null) {
                       <span class="menu_button dme-mini" data-edit title="Edit this spell's rules">✏️</span>
                       <details><summary><b>${esc(s.n)}</b> <span class="dme-muted">${levelName(s.l)} ${esc(s.s)}${s.rit ? ' · Ritual' : ''}${s.custom ? ' · your own' : ''}</span></summary><p>${esc(s.desc)}</p>${s.hi ? `<p><i>Higher levels.</i> ${esc(s.hi)}</p>` : ''}</details></div>`;
                 }).join('') || '<p class="dme-muted">No spells match.</p>';
-                count.textContent = `Known: ${draft.book.length} spells, ${draft.cantrips.length} cantrips · Prepared: ${draft.prepared.length}`;
+                count.textContent = `Known: ${draft.book.length} spells, ${draft.cantrips.length} cantrips · Prepared: ${draft.prepared.length}${draft.prepMax ? '/' + draft.prepMax : ''}`;
             };
             list.addEventListener('change', (e) => {
                 const el = e.target; const row = el.closest('.dme-sprow'); if (!row) return;
@@ -1046,6 +1049,7 @@ async function manageSpells(draftIn = null, filters = null) {
                 p.complete(1002);
             });
             [q, lv, cl].forEach((el) => el.addEventListener('input', render));
+            mine.addEventListener('change', render);
             render();
         },
         onClosing: (p) => { draft.prepMax = Number(p.dlg.querySelector('[data-f="prepMax"]').value) || 0; return true; },
