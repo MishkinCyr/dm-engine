@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.4.3';
+const VERSION = '0.4.4';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -1479,6 +1479,7 @@ async function openHub() {
     const buttons = [
         ['📜 Sheet', showSheet], ['✨ Spells & uses', showSpells], ['👥 People', showPeople], ['🌍 World', showWorld],
         ['🛏️ Rest', doRest], ['🌅 New day', doNewDay], ['🔁 Sync', doSync], ['🔒 Truths', showTruths], ['⚙️ Setup', showSetup],
+        ['🔄 Reload chat', reloadChat],
     ];
     const id = `dme_hub_${Date.now()}`;
     const html = `<div class="dme-wrap"><h3>DM Engine</h3>${S ? `<p class="dme-muted">${esc(S.pc.name)} · Day ${S.scene.day}, Watch ${S.scene.watch}/6 · HP ${S.pc.hp}/${S.pc.hpMax}</p>` : '<p class="dme-muted">No campaign in this chat.</p>'}<div class="dme-hub" id="${id}">${buttons.map((b, i) => `<div class="menu_button" data-i="${i}">${b[0]}</div>`).join('')}</div></div>`;
@@ -1491,6 +1492,16 @@ async function openHub() {
             }));
         },
     });
+}
+
+/** Switching devices: load the newest copy of this chat from the server, so this device isn't working from an old one. */
+async function reloadChat() {
+    const c = ctx();
+    if (typeof c.reloadCurrentChat !== 'function') return toast('Reload the page to get the newest copy of this chat.');
+    await c.reloadCurrentChat();
+    loadStateFromChat();
+    updateInjections();
+    toast(S ? `Reloaded. ${S.pc.name}: Day ${S.scene.day}, HP ${S.pc.hp}/${S.pc.hpMax}, ${S.spells.prepared.length} prepared.` : 'Reloaded.', 'success');
 }
 
 function addMenuButton() {
