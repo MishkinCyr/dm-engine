@@ -1361,22 +1361,51 @@ async function loadPreset(file) {
  * A preset may carry an opening: tables the engine rolls once at Setup.
  * { title, intro, tables: [{ key, die, rows: { "1": "text" | { text, location, danger, gear: { items: [...], where } [] } } }], ask: [lines for the DM] }
  */
+function pickRow(rows, roll) {
+    for (const [k, v] of Object.entries(rows)) {
+        const [lo, hi] = k.split('-').map(Number);
+        if (roll >= lo && roll <= (hi || lo)) return v;
+    }
+    return null;
+}
+
+// Opening tables. A row may be a string or an object with:
+// text, sub {die, rows} (rolled and appended), site (remembered for later rows' {site}),
+// location (may hold {site}), danger, dangerAdd, hp, exhaustion, conditions [],
+// gear [{items, where}], rescuers (later rows use their rescue variant),
+// rescue {text, location, gearWhere}.
 function rollOpening(op) {
     const lines = [];
+    const st = { site: '', rescue: false };
     for (const t of op.tables || []) {
         const roll = d(t.die);
-        let row = null;
-        for (const [k, v] of Object.entries(t.rows)) {
-            const [lo, hi] = k.split('-').map(Number);
-            if (roll >= lo && roll <= (hi || lo)) { row = v; break; }
-        }
+        const row = pickRow(t.rows, roll);
         if (!row) continue;
-        const r = typeof row === 'string' ? { text: row } : row;
-        S.truths.push({ key: t.key, text: `${r.text} [d${t.die} ${roll}]`, day: S.scene.day });
-        lines.push(`${t.key}: ${r.text}`);
-        if (r.location) { S.scene.location = r.location; if (r.danger) S.scene.danger = r.danger; }
+        let r = typeof row === 'string' ? { text: row } : row;
+        if (st.rescue && r.rescue) r = { ...r, ...r.rescue, rescue: null };
+        let text = r.text;
+        let tag = `d${t.die} ${roll}`;
+        if (r.sub) {
+            const sr = d(r.sub.die);
+            const srow = pickRow(r.sub.rows, sr);
+            const stext = typeof srow === 'string' ? srow : srow?.text;
+            if (stext) { text = `${text} ${stext}`; tag += `, d${r.sub.die} ${sr}`; }
+        }
+        S.truths.push({ key: t.key, text: `${text} [${tag}]`, day: S.scene.day });
+        lines.push(`${t.key}: ${text}`);
+        if (r.rescuers) st.rescue = true;
+        if (r.site) st.site = r.site;
+        if (r.location) S.scene.location = r.location.replace('{site}', st.site || 'where her captors keep her');
+        if (r.danger) S.scene.danger = r.danger;
+        if (r.dangerAdd) S.scene.danger = Math.max(0, Math.min(5, (S.scene.danger || 0) + r.dangerAdd));
+        if (r.hp) S.pc.hp = Math.min(r.hp, S.pc.hpMax || r.hp);
+        if (r.exhaustion) S.pc.exhaustion = Math.max(S.pc.exhaustion || 0, r.exhaustion);
+        for (const cnd of r.conditions || []) if (!S.pc.conditions.includes(cnd)) S.pc.conditions.push(cnd);
         for (const g of r.gear || []) {
             for (const name of g.items) { const it = S.items.find((i) => norm(i.name) === norm(name)); if (it) it.where = g.where; }
+        }
+        if (r.gearWhere) {
+            for (const g of op.heldGear || []) { const it = S.items.find((i) => norm(i.name) === norm(g)); if (it) it.where = r.gearWhere; }
         }
     }
     S.meta.opening = { pending: true, lines: [...(op.ask || []), `Where she wakes: ${S.scene.location} (Danger ${S.scene.danger}). Her held gear is already where the result puts it.`, 'The results above are recorded as Truths (DM only). Reveal them only through play.'] };

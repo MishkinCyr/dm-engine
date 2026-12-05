@@ -450,14 +450,24 @@
   },
   "opening": {
     "title": "THE RAID",
+    "heldGear": [
+      "Scimitar +1",
+      "Shortsword +1",
+      "Bag of Holding",
+      "Spellbook"
+    ],
+    "ask": [
+      "Your one job from it: choose his magic's scent (a school and scent that fit who he was and his aim, plus one note under it she can't name) and record it with dm_truth, key \"Raid: his scent\". Then run the Scene Check and narrate her waking exactly as \"Raid: how she's held\" says: a harsh roll is harsh, a soft one soft. The raiders roll sets who and where; the held roll sets how. Fit the room to the place."
+    ],
     "tables": [
       {
         "key": "Raid: raiders",
-        "die": 10,
+        "die": 20,
         "rows": {
           "1": {
-            "text": "SORCERE'S MASTERS, a quiet faculty purge. His research broke Sorcere's own law; they erased him to bury it. They want to study her, then decide: asset or disposal. Held in a warded cell beneath Tier Breche, logged as \"specimen.\" Blades and spellbook in a junior master's study. Talkers: no. Door out: the junior master, Tazzir Vlondril, wants her knowledge for his own rise and will smuggle her out as his \"assistant,\" a male name over her work.",
-            "location": "A warded cell beneath Tier Breche (Sorcere), logged as \"specimen\"",
+            "text": "SORCERE'S MASTERS, a quiet faculty purge. Why: his research broke Sorcere's own law; they erased him to bury it. Want: to study her, then decide: asset or disposal. Logged as \"specimen.\" Talkers: no. Door out: the junior master Tazzir Vlondril wants her knowledge for his own rise and will smuggle her out as his \"assistant,\" a male name over her work.",
+            "site": "Sorcere, Tier Breche",
+            "location": "Sorcere, Tier Breche",
             "danger": 3,
             "gear": [
               {
@@ -466,19 +476,20 @@
                   "Shortsword +1",
                   "Bag of Holding"
                 ],
-                "where": "Tazzir Vlondril's study, Sorcere"
+                "where": "a junior master's study in Sorcere"
               },
               {
                 "items": [
                   "Spellbook"
                 ],
-                "where": "Tazzir Vlondril's study, Sorcere"
+                "where": "a junior master's study in Sorcere"
               }
             ]
           },
           "2": {
-            "text": "ARACH-TINILITH, a high priestess's inquisitors. A rumour of a male binding a drow woman: blasphemy. They want her as witness against him, and as a heresy in her own right. Held in a temple holding cell; questioned, not yet tortured. Blades held as evidence; spellbook under seal. Talkers: yes. Door out: Mistress Ilharess Szorrin offers a temple craftswoman's licence and protection if she testifies and never casts openly again. A rival priestess offers quieter terms.",
-            "location": "A holding cell in Arach-Tinilith, the temple of Lolth",
+            "text": "ARACH-TINILITH, a high priestess's inquisitors. Why: a rumour of a male binding a drow woman: blasphemy. Want: her as witness against him, and as a heresy in her own right. Talkers: yes. Door out: Mistress Ilharess Szorrin offers a temple craftswoman's licence and protection if she testifies and never casts openly again; a rival priestess offers quieter terms.",
+            "site": "Arach-Tinilith, Tier Breche",
+            "location": "Arach-Tinilith, Tier Breche",
             "danger": 3,
             "gear": [
               {
@@ -487,19 +498,20 @@
                   "Shortsword +1",
                   "Bag of Holding"
                 ],
-                "where": "Arach-Tinilith, held as evidence"
+                "where": "the temple's evidence room"
               },
               {
                 "items": [
                   "Spellbook"
                 ],
-                "where": "Arach-Tinilith, under temple seal"
+                "where": "the temple's evidence room, under seal"
               }
             ]
           },
           "3": {
-            "text": "BREGAN D'AERTHE, hired. A client paid for his notes; she was not in the contract. They want to sell her, or to sign her. Held in a comfortable locked safehouse in the Braeryn, run by the lieutenant Kalannar Vrell, polite and patient. Blades in his keeping; spellbook already shown to a buyer. Talkers: yes, to buyers. Door out: a contract: work off her \"rescue fee\" and walk out a free agent with mercenary protection and a debt. The most freedom on this table, and the most expensive.",
-            "location": "A locked Bregan D'aerthe safehouse in the Braeryn",
+            "text": "MELEE-MAGTHERE'S MASTERS, the fighters' academy. Why: the tower's guard cut down three of their best graduates hired for the raid; they came to see who. Want: to learn how a wizard fights with steel, then decide whether she's a weapon or an insult. Talkers: yes, soldiers boast. Door out: a master-at-arms will trade her freedom for a winning bout in the yard before witnesses, or for a blade he can't make himself.",
+            "site": "Melee-Magthere, Tier Breche",
+            "location": "Melee-Magthere, Tier Breche",
             "danger": 3,
             "gear": [
               {
@@ -508,20 +520,21 @@
                   "Shortsword +1",
                   "Bag of Holding"
                 ],
-                "where": "Kalannar Vrell's keeping (Bregan D'aerthe safehouse)"
+                "where": "a master-at-arms's rack"
               },
               {
                 "items": [
                   "Spellbook"
                 ],
-                "where": "with Kalannar Vrell, already shown to a buyer"
+                "where": "a strongbox nobody has opened"
               }
             ]
           },
           "4": {
-            "text": "HOUSE BAENRE, the First House. He was useful to them, then a liability. They want to own her. Held in a guest suite in the Baenre compound: silk, guards, poison-testers. Blades and spellbook in a house wizard's vault. Talkers: no. Door out: a minor Baenre cousin offers adoption as a lesser daughter for her skills: status, protection, a leash with a name on it.",
-            "location": "A guest suite in the Baenre compound, Qu'ellarz'orl",
-            "danger": 2,
+            "text": "BREGAN D'AERTHE, hired. Why: a client paid for his notes; she was not in the contract. Want: to sell her, or to sign her. Run by the lieutenant Kalannar Vrell, polite and patient. Talkers: yes, to buyers. Door out: a contract: work off her \"rescue fee\" and walk out a free agent with mercenary protection and a debt.",
+            "site": "a Bregan D'aerthe safehouse in the Braeryn",
+            "location": "A Bregan D'aerthe safehouse in the Braeryn",
+            "danger": 3,
             "gear": [
               {
                 "items": [
@@ -529,19 +542,20 @@
                   "Shortsword +1",
                   "Bag of Holding"
                 ],
-                "where": "a House Baenre wizard's vault"
+                "where": "Kalannar Vrell's keeping"
               },
               {
                 "items": [
                   "Spellbook"
                 ],
-                "where": "a House Baenre wizard's vault"
+                "where": "a buyer's agent, shown and kept"
               }
             ]
           },
           "5": {
-            "text": "HOUSE BARRISON DEL'ARMGO, the warrior house. They raided for his weapon-work and found the smith who made it. They want a weaponsmith for their soldiery. Held at the house forge, bound by contract and a collar of sentries. Blades on the weaponmaster's rack; spellbook ignored in a strongbox, which they underrate. Talkers: yes, among soldiers. Door out: Weaponmaster Uthegental's successor respects skill: a commission done well, or a blade proven in the yard, earns standing and slack.",
-            "location": "The forge of House Barrison Del'Armgo, Qu'ellarz'orl",
+            "text": "HOUSE BAENRE, the First House. Why: he was useful to them, then a liability. Want: to own her. Talkers: no. Door out: a minor Baenre cousin offers adoption as a lesser daughter for her skills: status, protection, a leash with a name on it.",
+            "site": "the Baenre compound, Qu'ellarz'orl",
+            "location": "The Baenre compound, Qu'ellarz'orl",
             "danger": 2,
             "gear": [
               {
@@ -550,20 +564,21 @@
                   "Shortsword +1",
                   "Bag of Holding"
                 ],
-                "where": "the Barrison Del'Armgo weaponmaster's rack"
+                "where": "a House Baenre wizard's vault"
               },
               {
                 "items": [
                   "Spellbook"
                 ],
-                "where": "a Barrison Del'Armgo strongbox"
+                "where": "a House Baenre wizard's vault"
               }
             ]
           },
           "6": {
-            "text": "HOUSE FAEN TLABBAR, an ambitious great house. The matron collects secrets to climb. They want a secret weapon: an arcane woman to bargain with the temple or to blackmail Sorcere. Held in a hidden room in a daughter's wing. Blades and spellbook in the daughter's keeping. Talkers: no. Door out: the daughter, Sabrae Tlabbar, wants a weapon of her own for a quiet coup, and will trade freedom of movement for loyalty.",
-            "location": "A hidden room in a daughter's wing of House Faen Tlabbar, Qu'ellarz'orl",
-            "danger": 2,
+            "text": "HOUSE BARRISON DEL'ARMGO, the warrior house. Why: they raided for his weapon-work and found the smith who made it. Want: a weaponsmith for their soldiery. Talkers: yes, among soldiers. Door out: the weaponmaster respects skill: a commission done well, or a blade proven in the yard, earns standing and slack.",
+            "site": "the House Barrison Del'Armgo compound",
+            "location": "The House Barrison Del'Armgo compound",
+            "danger": 3,
             "gear": [
               {
                 "items": [
@@ -571,40 +586,20 @@
                   "Shortsword +1",
                   "Bag of Holding"
                 ],
-                "where": "Sabrae Tlabbar's keeping (House Faen Tlabbar)"
+                "where": "the weaponmaster's rack"
               },
               {
                 "items": [
                   "Spellbook"
                 ],
-                "where": "Sabrae Tlabbar's keeping (House Faen Tlabbar)"
+                "where": "a strongbox, ignored and underrated"
               }
             ]
           },
           "7": {
-            "text": "A MINOR HOUSE that got lucky. A strike at a rival's mage that went far better than planned. They are frightened of what they hold and want to trade her for leverage. Held in a cramped, poorly guarded cellar in House Olvaerin. Blades kept carelessly; the spellbook is already promised to a buyer. Talkers: yes, they leak. Door out: they can be bargained with or escaped easily, but the bigger houses will learn she exists from the noise.",
-            "location": "A cramped cellar in House Olvaerin",
-            "danger": 3,
-            "gear": [
-              {
-                "items": [
-                  "Scimitar +1",
-                  "Shortsword +1",
-                  "Bag of Holding"
-                ],
-                "where": "House Olvaerin, kept carelessly"
-              },
-              {
-                "items": [
-                  "Spellbook"
-                ],
-                "where": "House Olvaerin, promised to a buyer"
-              }
-            ]
-          },
-          "8": {
-            "text": "A RIVAL MAGE, alone: Master Ilphrin Vaelzaer. A feud of decades; he wanted the master's work and found its best result. He wants to learn what the experiment did, and believes it works best with her consent. Held in his own tower as an unbound \"guest\" with a locked door and courteous meals. Blades and spellbook open on his desk. Talkers: no. Door out: he negotiates: research for freedom, by contract. His tower is the opposite of the old one, and that may be its own trap.",
-            "location": "Master Ilphrin Vaelzaer's tower, a guest room with a locked door",
+            "text": "HOUSE FAEN TLABBAR, an ambitious great house. Why: the matron collects secrets to climb. Want: a secret weapon: an arcane woman to bargain with the temple or to blackmail Sorcere. Talkers: no. Door out: the daughter Sabrae Tlabbar wants a weapon of her own for a quiet coup, and will trade freedom of movement for loyalty.",
+            "site": "the Faen Tlabbar compound",
+            "location": "The Faen Tlabbar compound",
             "danger": 2,
             "gear": [
               {
@@ -613,19 +608,20 @@
                   "Shortsword +1",
                   "Bag of Holding"
                 ],
-                "where": "open on Ilphrin Vaelzaer's desk"
+                "where": "Sabrae Tlabbar's keeping"
               },
               {
                 "items": [
                   "Spellbook"
                 ],
-                "where": "open on Ilphrin Vaelzaer's desk"
+                "where": "Sabrae Tlabbar's keeping"
               }
             ]
           },
-          "9": {
-            "text": "THE MASKED LORD'S FAITHFUL, Vhaeraun's cult. They killed him for serving the temple's order, or for refusing theirs. They want a symbol: proof the temple's order is a lie. She wakes in a hidden shrine below the Braeryn. Blades and spellbook offered back freely as a gesture. Talkers: yes, carefully. Door out: join them, a hunted brotherhood that would make her a banner, or slip away. Being seen with them is the deadliest thing on this table.",
-            "location": "A hidden shrine of Vhaeraun below the Braeryn",
+          "8": {
+            "text": "HOUSE MIZZRYM, the slavers' house. Why: they deal in people and heard of a rare piece. Want: to price her: sell her to the highest bidder, or keep her as a spy no one would suspect. Talkers: yes, for a price. Door out: Mizzrym respects a good trade: she can buy herself with information, or with a buyer's secret.",
+            "site": "the House Mizzrym compound",
+            "location": "The House Mizzrym compound",
             "danger": 3,
             "gear": [
               {
@@ -634,18 +630,108 @@
                   "Shortsword +1",
                   "Bag of Holding"
                 ],
-                "where": "beside her, offered back"
+                "where": "a Mizzrym appraiser's strongroom"
               },
               {
                 "items": [
                   "Spellbook"
                 ],
-                "where": "beside her, offered back"
+                "where": "a Mizzrym appraiser's strongroom"
+              }
+            ]
+          },
+          "9": {
+            "text": "HOUSE XORLARRIN, the house of wizards, packing up for their new city. Why: they wanted his methods before they leave Menzoberranzan. Want: a mage worth taking with them, or a subject worth dissecting. Talkers: no. Door out: Xorlarrin prizes the Art in anyone: prove she is worth more as a house mage than as a subject, and go with them when they leave.",
+            "site": "the Xorlarrin compound, half-packed for the exodus",
+            "location": "The Xorlarrin compound, half-packed for the exodus",
+            "danger": 3,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "a Xorlarrin wizard's crates, labelled for the journey"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "a Xorlarrin wizard's crates, labelled for the journey"
               }
             ]
           },
           "10": {
-            "text": "EILISTRAEE'S FAITHFUL, a tiny Dark Maiden cell. They hunt those who enslave drow; they heard a woman was held. They want to free her, and hope she will come to the surface with them. Not held: a hidden refuge in the tunnels below Donigarten. She can leave, but leaving exposes them. Blades and spellbook returned. Talkers: no. Door out: the road to the surface. Staying in the city means keeping their secret.",
+            "text": "A MINOR HOUSE that got lucky: House Olvaerin. Why: a strike at a rival's mage that went far better than planned. Want: they are frightened of what they hold and want to trade her for leverage. Talkers: yes, they leak. Door out: they can be bargained with or escaped easily, but the bigger houses will learn she exists from the noise.",
+            "site": "the cramped House Olvaerin compound",
+            "location": "The cramped House Olvaerin compound",
+            "danger": 3,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "a careless guardroom shelf"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "a buyer's promise: already sold, not yet collected"
+              }
+            ]
+          },
+          "11": {
+            "text": "A RIVAL MAGE, alone: Master Ilphrin Vaelzaer. Why: a feud of decades; he wanted the master's work and found its best result. Want: to learn what the experiment did; he believes it works best with her consent. Talkers: no. Door out: research for freedom, by contract. His tower is the opposite of the old one, and that may be its own trap.",
+            "site": "Ilphrin Vaelzaer's tower",
+            "location": "Ilphrin Vaelzaer's tower",
+            "danger": 2,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "open on his desk"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "open on his desk"
+              }
+            ]
+          },
+          "12": {
+            "text": "THE MASKED LORD'S FAITHFUL, Vhaeraun's cult. Why: they killed him for serving the temple's order, or for refusing theirs. Want: a symbol: proof the temple's order is a lie. Talkers: yes, carefully. Door out: join them, a hunted brotherhood that would make her a banner, or slip away. Being seen with them is the deadliest thing on this table.",
+            "site": "a hidden shrine of Vhaeraun below the Braeryn",
+            "location": "A hidden shrine of Vhaeraun below the Braeryn",
+            "danger": 4,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "beside her, offered back as a gesture"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "beside her, offered back as a gesture"
+              }
+            ],
+            "rescuers": true
+          },
+          "13": {
+            "text": "EILISTRAEE'S FAITHFUL, a tiny Dark Maiden cell. Why: they hunt those who enslave drow; they heard a woman was held. Want: to free her, and they hope she will come to the surface with them. Talkers: no. Door out: the road to the surface. Staying in the city means keeping their secret.",
+            "site": "a hidden refuge of Eilistraee's faithful in the tunnels below Donigarten",
             "location": "A hidden refuge of Eilistraee's faithful in the tunnels below Donigarten",
             "danger": 3,
             "gear": [
@@ -663,7 +749,302 @@
                 ],
                 "where": "beside her, returned"
               }
+            ],
+            "rescuers": true
+          },
+          "14": {
+            "text": "A BAZAAR SLAVER CABAL. Why: they followed the raiders in and carried off what was left. Want: coin: she goes to auction in three days, and buyers are already coming to look. Talkers: yes, they're selling. Door out: any buyer is a door, and some are worse than the pens; a slaver can be bribed, a buyer charmed or warned off.",
+            "site": "a slaver cabal's yard behind the Bazaar",
+            "location": "A slaver cabal's yard behind the Bazaar",
+            "danger": 4,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "a fence's stall in the Bazaar, priced for sale"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "a fence's stall in the Bazaar, priced for sale"
+              }
             ]
+          },
+          "15": {
+            "text": "DUERGAR OF GRACKLSTUGH, hired muscle. Why: they were paid for the raid partly in loot, and she was loot. Want: to haul her home as a smith-slave; their caravan leaves within days. Talkers: no, not to drow. Door out: a duergar forgemaster respects craft: out-smith him and he'll argue for her price, or the caravan road offers its own chances.",
+            "site": "a duergar trading hall at the Bazaar's edge",
+            "location": "A duergar trading hall at the Bazaar's edge",
+            "danger": 4,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "the duergar captain's packs"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "the duergar captain's packs"
+              }
+            ]
+          },
+          "16": {
+            "text": "A DAUGHTER ACTING ALONE: Jhaelryna Fey-Branche, behind her own matron's back. Why: she bankrolled the raid for his secrets and wants a hidden asset of her own. Want: a weapon no one in her house knows about. Talkers: no; secrecy is everything. Door out: her matron must never learn; that secret cuts both ways.",
+            "site": "a private hideaway Jhaelryna keeps in Eastmyr",
+            "location": "A private hideaway Jhaelryna keeps in Eastmyr",
+            "danger": 3,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "Jhaelryna's locked chest"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "Jhaelryna's locked chest"
+              }
+            ]
+          },
+          "17": {
+            "text": "A WEAPONMASTER'S PRIVATE SCHEME: the male weaponmaster of House Melarn, acting against his own zealot matron. Why: the master made blades for him in secret, and he needed the smith before anyone else found her. Want: a smith only he controls, for a coup of the males. Talkers: no. Door out: help him and become complicit in blasphemy, or expose him and become the temple's witness.",
+            "site": "the lower levels of House Melarn",
+            "location": "The lower levels of House Melarn",
+            "danger": 3,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "his own weapon rack, hidden"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "his own weapon rack, hidden"
+              }
+            ]
+          },
+          "18": {
+            "text": "KIARANSALEE'S CULT, worshippers of the drow goddess of vengeance and undeath. Why: they wanted the master's binding work for a rite. Want: her, as the vessel of that rite, on a night not far off. Talkers: no. Door out: escape before the rite; the cult has enemies who would pay to know where its crypt is.",
+            "site": "a crypt in the old tunnels beneath the Clawrift",
+            "location": "A crypt in the old tunnels beneath the Clawrift",
+            "danger": 5,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "an altar in the crypt, laid out as offerings"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "an altar in the crypt, laid out as offerings"
+              }
+            ]
+          },
+          "19": {
+            "text": "HOUSE HUNZRIN'S SMUGGLERS, a minor farming house with long fingers. Why: hired to carry loot out of the tower; she was the best loot. Want: ransom: they'll sell her to whoever pays, and they've sent word to several houses. Talkers: yes, they gossip. Door out: they'll sell to anyone, including her, if she can pay or promise.",
+            "site": "a mushroom-farm storehouse in Donigarten",
+            "location": "A mushroom-farm storehouse in Donigarten",
+            "danger": 3,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "a Hunzrin factor's ledger-locked chest"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "a Hunzrin factor's ledger-locked chest"
+              }
+            ]
+          },
+          "20": {
+            "text": "A HOUSELESS MERCENARY CREW that got there first in the chaos. Why: luck and greed. Want: to sell her fast, to the first of three bidders, who are each other's enemies. Talkers: yes, too much. Door out: three buyers, three doors, and a crew that panics easily.",
+            "site": "a rented warehouse in the Braeryn",
+            "location": "A rented warehouse in the Braeryn",
+            "danger": 4,
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Bag of Holding"
+                ],
+                "where": "the crew leader's bedroll, wrapped in a cloak"
+              },
+              {
+                "items": [
+                  "Spellbook"
+                ],
+                "where": "the crew leader's bedroll, wrapped in a cloak"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "key": "Raid: how she's held",
+        "die": 12,
+        "rows": {
+          "1": {
+            "text": "SLAVE: collared and put to hard labour with the house's slaves; beaten for slowness; nobody uses her name.",
+            "location": "Collared in the slave quarters of {site}",
+            "rescue": {
+              "text": "HELD BY RESCUERS, NOT TRUSTED: bound and guarded. They don't yet know what the master made of her and won't risk it until they do.",
+              "location": "Bound under guard in {site}",
+              "gearWhere": "kept by her rescuers until they trust her"
+            },
+            "conditions": [
+              "Collared (slave)"
+            ],
+            "hp": 14,
+            "dangerAdd": 1
+          },
+          "2": {
+            "text": "STOCK: chained in a pen with others, washed and inspected like livestock. A sale or a transfer is coming.",
+            "location": "Chained in a holding pen in {site}",
+            "rescue": {
+              "text": "HELD BY RESCUERS, NOT TRUSTED: bound and guarded. They don't yet know what the master made of her and won't risk it until they do.",
+              "location": "Bound under guard in {site}",
+              "gearWhere": "kept by her rescuers until they trust her"
+            },
+            "conditions": [
+              "Chained"
+            ],
+            "hp": 16
+          },
+          "3": {
+            "text": "UNDER QUESTION: chained in a cell, questioned every watch, slapped awake whenever she sleeps.",
+            "location": "Chained in a cell in {site}",
+            "rescue": {
+              "text": "HELD BY RESCUERS, NOT TRUSTED: bound and guarded. They don't yet know what the master made of her and won't risk it until they do.",
+              "location": "Bound under guard in {site}",
+              "gearWhere": "kept by her rescuers until they trust her"
+            },
+            "conditions": [
+              "Chained"
+            ],
+            "exhaustion": 1
+          },
+          "4": {
+            "text": "SILENCED: hands locked in iron mitts and a gag in her mouth so she can't cast; fed by a servant who won't meet her eyes.",
+            "location": "Bound and gagged in a sealed room in {site}",
+            "rescue": {
+              "text": "HELD BY RESCUERS, NOT TRUSTED: bound and guarded. They don't yet know what the master made of her and won't risk it until they do.",
+              "location": "Bound under guard in {site}",
+              "gearWhere": "kept by her rescuers until they trust her"
+            },
+            "conditions": [
+              "Bound and gagged (cannot cast)"
+            ]
+          },
+          "5": {
+            "text": "SPECIMEN: caged; mages probe her with spells, take notes and draw blood.",
+            "location": "Caged in a study in {site}",
+            "rescue": {
+              "text": "HELD BY RESCUERS, NOT TRUSTED: bound and guarded. They don't yet know what the master made of her and won't risk it until they do.",
+              "location": "Bound under guard in {site}",
+              "gearWhere": "kept by her rescuers until they trust her"
+            },
+            "conditions": [
+              "Caged"
+            ],
+            "hp": 16
+          },
+          "6": {
+            "text": "FORGOTTEN: shackled in a dark hole, fed scraps when someone remembers.",
+            "location": "Shackled in an oubliette in {site}",
+            "rescue": {
+              "text": "HELD BY RESCUERS, NOT TRUSTED: bound and guarded. They don't yet know what the master made of her and won't risk it until they do.",
+              "location": "Bound under guard in {site}",
+              "gearWhere": "kept by her rescuers until they trust her"
+            },
+            "conditions": [
+              "Shackled"
+            ],
+            "hp": 15,
+            "exhaustion": 1
+          },
+          "7": {
+            "text": "LOCKED UP: a bare cell, a bucket, regular meals, guards who won't talk.",
+            "location": "A bare locked cell in {site}",
+            "rescue": {
+              "text": "HELD BY RESCUERS, WATCHED: free to move within the hideout, never alone; her gear held back for now.",
+              "location": "Watched closely in {site}",
+              "gearWhere": "kept by her rescuers until they trust her"
+            }
+          },
+          "8": {
+            "text": "PUT TO WORK: an ankle chain and an armed watcher; she works their forge or their ledgers, and eats if the work is good.",
+            "location": "Chained to a workbench in {site}",
+            "rescue": {
+              "text": "HELD BY RESCUERS, WATCHED: free to move within the hideout, never alone; her gear held back for now.",
+              "location": "Watched closely in {site}",
+              "gearWhere": "kept by her rescuers until they trust her"
+            },
+            "conditions": [
+              "Ankle-chained"
+            ]
+          },
+          "9": {
+            "text": "CONFINED: a plain locked room, guarded day and night; clean, cold and tense.",
+            "location": "A locked room under guard in {site}",
+            "rescue": {
+              "text": "HELD BY RESCUERS, WATCHED: free to move within the hideout, never alone; her gear held back for now.",
+              "location": "Watched closely in {site}",
+              "gearWhere": "kept by her rescuers until they trust her"
+            }
+          },
+          "10": {
+            "text": "GILDED CAGE: a fine room, a soft bed, one guard at the door; everyone polite, and the door still locked.",
+            "location": "A fine locked room in {site}",
+            "rescue": {
+              "text": "HELD BY RESCUERS, TRUSTED: free to come and go; her gear beside her.",
+              "location": "Free to leave {site}"
+            },
+            "dangerAdd": -1
+          },
+          "11": {
+            "text": "WATCHED GUEST: the run of a wing, escorted everywhere, food tasted for poison; a guest who may not leave.",
+            "location": "Guest quarters in {site}",
+            "rescue": {
+              "text": "HELD BY RESCUERS, TRUSTED: free to come and go; her gear beside her.",
+              "location": "Free to leave {site}"
+            }
+          },
+          "12": {
+            "text": "COURTED: unchained, and offered a deal the moment she wakes. They want her willing, and they're watching how she answers.",
+            "location": "An unlocked room in {site}",
+            "rescue": {
+              "text": "HELD BY RESCUERS, TRUSTED: free to come and go; her gear beside her.",
+              "location": "Free to leave {site}"
+            }
           }
         }
       },
@@ -673,47 +1054,112 @@
         "rows": {
           "1-2": "Dead. The raiders hold the body, or what is left of it.",
           "3-4": "Fled through a prepared contingency. Alive, location unknown, and he knows she survived.",
-          "5": "Alive and held by the raiders somewhere else; they keep her as evidence against him. (The raiders hold him: their door out changes accordingly.)",
+          "5": "Alive and held by the raiders somewhere else; they keep her as evidence against him. (Their door out changes accordingly.)",
           "6": "Unknown even to the raiders: an empty study and a cold teleportation circle. No body."
         }
       },
       {
         "key": "Raid: who he was",
-        "die": 6,
+        "die": 8,
         "rows": {
           "1": "A Sorcere master of a middling house, publicly respectable.",
           "2": "A male wizard of a great house, his matron's tool and confidant.",
           "3": "The last mage of a house destroyed before her memory begins: a survivor in hiding.",
           "4": "A houseless mage kept by a patron matron who sanctioned the work.",
           "5": "A former Bregan D'aerthe mage who left the band with secrets.",
-          "6": "A renegade who studied under Sorcere a century ago and was believed dead."
+          "6": "A renegade who studied under Sorcere a century ago and was believed dead.",
+          "7": "A Mizzrym slaver-mage who shaped servants for sale; she was stock he kept back.",
+          "8": "A Xorlarrin wizard cast out of his house over this very work."
         }
       },
       {
         "key": "Raid: his aim",
-        "die": 4,
+        "die": 6,
         "rows": {
           "1": "Longevity. She was the test of a ritual to slow age, meant for himself. It failed; her slow ageing was a side effect he could never reproduce.",
           "2": "A guard who cannot betray: obedience bound into flesh and talent.",
           "3": "A vessel. She was meant to carry something (a binding, a spell, a mind), and it never took.",
-          "4": "A commission. Someone paid for her, and that someone is alive and wants their property."
+          "4": "A commission. Someone paid for her, and that someone is alive and wants their property.",
+          "5": "A gift. She was to be a perfect bodyguard for a matron, who died before he could deliver her.",
+          "6": "A wager. He bet a rival master he could make a noble drow woman a wizard bound to a male's will: a blasphemy that would ruin them both if known."
         }
       },
       {
-        "key": "Raid: her blood",
+        "key": "Blood: her house",
+        "die": 10,
+        "rows": {
+          "1-4": {
+            "text": "A minor house:",
+            "sub": {
+              "die": 12,
+              "rows": {
+                "1": "House Hunzrin.",
+                "2": "House Kenafin.",
+                "3": "House Vandree.",
+                "4": "House Duskryn.",
+                "5": "House Shobalar.",
+                "6": "House Despana.",
+                "7": "House Symryvvin.",
+                "8": "House Elpragh.",
+                "9": "House Mlin'thobbyn.",
+                "10": "House Srune'Lett.",
+                "11": "House Freth.",
+                "12": "House Olvaerin."
+              }
+            }
+          },
+          "5-10": {
+            "text": "A major house of the Ruling Council:",
+            "sub": {
+              "die": 7,
+              "rows": {
+                "1": "House Baenre, the First House.",
+                "2": "House Barrison Del'Armgo, the warrior house.",
+                "3": "House Faen Tlabbar.",
+                "4": "House Mizzrym.",
+                "5": "House Xorlarrin.",
+                "6": "House Fey-Branche.",
+                "7": "House Melarn."
+              }
+            }
+          }
+        }
+      },
+      {
+        "key": "Blood: how she was lost",
         "die": 6,
         "rows": {
-          "1": "A living minor house that recorded her as dead long ago and would rather she stayed that way.",
-          "2": "A middling house that sold her to him, and kept the price.",
-          "3": "A house destroyed before her memory begins; she may be its last blood.",
-          "4": "A bastard line of a great house, never acknowledged.",
-          "5": "A house that still looks for a lost daughter, and has the wrong idea of what she became.",
-          "6": "A line erased from every record; someone with power made sure no one remembers it existed."
+          "1": "Stolen as a child by the master himself, in a raid made to look like a rival's work.",
+          "2": "Sold by someone inside the house who still sits close to the matron and fears her return.",
+          "3": "Sent as a hostage-fosterling to another house, which sold her on. The house took it as an insult and never forgot.",
+          "4": "Taken in a house war; the house has combed the slave markets for her for decades.",
+          "5": "She ran as a girl, from something in the house she no longer remembers.",
+          "6": "Traded to him by the matron herself for a service. The bargain soured, and the matron wants her property back, quietly."
+        }
+      },
+      {
+        "key": "Blood: why they want her back",
+        "die": 10,
+        "rows": {
+          "1": "Succession. The house's daughters are few or failing; a noble daughter of the blood is a piece on the board, and the matron needs pieces.",
+          "2": "Face. Her loss was a public humiliation; recovering her restores the house's standing, and whoever held her must be seen to pay.",
+          "3": "A pretext. Her captivity can be laid at a rival house's door: she is the evidence for a war the matron wants.",
+          "4": "Lolth's favour. The house has slipped in the goddess's favour since she vanished; the priestesses read it as Lolth demanding her return, or her sacrifice.",
+          "5": "A debt in flesh. She was promised to another house as a hostage-bride before she vanished; the debt is still owed, with interest.",
+          "6": "A sister's coup. A daughter plotting to unseat the matron wants a sibling of the blood, loyal or expendable.",
+          "7": "Her mother's legacy. Her mother, a dead high priestess of the house, left something only her blood can open: a vault, a pact, a ward.",
+          "8": "Silence. She knew the house's worst secret as a girl; they want her back before anyone thinks to ask her.",
+          "9": "A weapon. Whispers of what the master made of her have reached the matron, who wants to own the result.",
+          "10": "Two minds. The matron wants her reclaimed as property; one of the matron's daughters wants her dead before she arrives."
+        }
+      },
+      {
+        "key": "Blood: if she is returned",
+        "die": 1,
+        "rows": {
+          "1": "Whatever the reason, this is a matron reclaiming lost property, not a mother missing a child. And the house must deal with what she has become: a daughter who practises wizardry, a male art; shaped by a male's experiment; eighty years outside the house's control. They'll expect her to enter Lolth's priesthood at Arach-Tinilith, hide her Art, or both, and will treat refusal as defiance. The house name sits behind every clue: her Levitate, the ring with the black stone, the counting in old High Drow."
         }
       }
-    ],
-    "ask": [
-      "Your one job from it: choose his magic's scent (a school and scent that fit who he was and his aim, plus one note under it she can't name) and record it with dm_truth, key \"Raid: his scent\". Then run the Scene Check and narrate her waking."
     ]
   }
 }
