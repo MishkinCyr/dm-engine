@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.4.0';
+const VERSION = '0.4.1';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -1562,13 +1562,34 @@ function onToolCallsPerformed() {
     updateInjections();
 }
 
+/**
+ * During a tool round the post-history block (the dice and turn procedure) lands after the tool results,
+ * where the model reads it as a new player message with no action in it. Move it back in front of the round.
+ */
+function fixTurnOrder(msgs) {
+    const isTP = (m) => typeof m?.content === 'string' && m.content.trimStart().startsWith('[TURN PROCEDURE');
+    const tp = msgs.map((m, i) => (isTP(m) ? i : -1)).filter((i) => i >= 0).pop();
+    if (tp === undefined) return;
+    let first = -1;
+    for (let i = tp - 1; i >= 0; i--) {
+        const m = msgs[i];
+        if (m.role === 'tool' || (m.role === 'assistant' && Array.isArray(m.tool_calls))) { if (m.role === 'assistant') first = i; continue; }
+        if (m.role === 'system' && typeof m.content === 'string' && m.content.includes('[CURRENT STATE')) continue;
+        break;
+    }
+    if (first < 0) return;
+    const [block] = msgs.splice(tp, 1);
+    msgs.splice(first, 0, block);
+}
+
 /** DeepSeek: give the model its own thinking back between tool calls in the same turn, so it continues instead of starting over. */
 function onPromptReady(data) {
     try {
         const c = ctx();
-        if (!S || data?.dryRun || c.mainApi !== 'openai' || c.chatCompletionSettings?.chat_completion_source !== 'deepseek') return;
+        if (!S || data?.dryRun || !Array.isArray(data?.chat)) return;
+        fixTurnOrder(data.chat);
+        if (c.mainApi !== 'openai' || c.chatCompletionSettings?.chat_completion_source !== 'deepseek') return;
         const msgs = data.chat;
-        if (!Array.isArray(msgs)) return;
         const byId = new Map();
         const chat = c.chat || [];
         let lastUser = chat.length - 1;
