@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -108,6 +108,9 @@ function hydrate(obj) {
     const custom = {};
     for (const [k, v] of Object.entries(sp.custom || {})) { const c = makeCustom({ n: k, ...v }); custom[spellKey(c.n)] = c; }
     sp.custom = custom;
+    // 0.3.1: Askyl's Counterspell/Dispel house rule: 3rd level or lower is automatic.
+    if (custom.counterspell?.desc?.startsWith('HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): roll d20')) custom.counterspell.desc = "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): a spell of 3rd level or lower fails automatically. A spell of 4th level or higher: roll d20 + 9 vs DC 10 + the spell's level; on a success it fails. Either way, when it fails she stores its level in the reservoir.";
+    if (custom['dispel magic']?.desc?.includes('For each spell on it, roll d20')) custom['dispel magic'].desc = "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): choose a creature, object, or magical effect. Each spell of 3rd level or lower on it ends automatically. For each spell of 4th level or higher, roll d20 + 9 vs DC 10 + that spell's level; on a success it ends. She stores the level of every spell that ends in the reservoir.";
     for (const k of ['cantrips', 'book', 'prepared', 'innate']) sp[k] = [...new Set((Array.isArray(sp[k]) ? sp[k] : []).map((n) => canonicalSpellName(n, custom)))];
     for (const n of [...sp.book]) { const f = findSpell(n, custom); if (f && f.l === 0) { sp.book.splice(sp.book.indexOf(n), 1); if (!sp.cantrips.includes(n)) sp.cantrips.push(n); } }
     s.people = s.people || {};

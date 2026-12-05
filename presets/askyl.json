@@ -379,7 +379,7 @@
         "d": "Instantaneous",
         "conc": false,
         "rit": false,
-        "desc": "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): roll d20 + 9 vs DC 10 + the spell's level. Success: the spell fails, and she stores its level in the reservoir.",
+        "desc": "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): a spell of 3rd level or lower fails automatically. A spell of 4th level or higher: roll d20 + 9 vs DC 10 + the spell's level; on a success it fails. Either way, when it fails she stores its level in the reservoir.",
         "hi": "",
         "custom": true
       },
@@ -393,7 +393,7 @@
         "d": "Instantaneous",
         "conc": false,
         "rit": false,
-        "desc": "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): choose a creature, object, or magical effect. For each spell on it, roll d20 + 9 vs DC 10 + that spell's level; on a success the spell ends and she stores its level in the reservoir.",
+        "desc": "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): choose a creature, object, or magical effect. Each spell of 3rd level or lower on it ends automatically. For each spell of 4th level or higher, roll d20 + 9 vs DC 10 + that spell's level; on a success it ends. She stores the level of every spell that ends in the reservoir.",
         "hi": "",
         "custom": true
       }
