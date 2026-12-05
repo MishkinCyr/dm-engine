@@ -1263,9 +1263,14 @@ async function showTruths() {
 async function doRest() {
     if (!S) return noCampaign();
     const c = ctx();
-    const r = await c.callGenericPopup('<div class="dme-wrap"><h3>Rest</h3><p>Short rest (1 hour) restores short-rest uses. Long rest (8 hours) restores short- and long-rest uses and removes one level of exhaustion.</p><p class="dme-muted">Hit points follow your house rules: tell the DM where and how you rested, and they apply the HP.</p></div>', c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Cancel', customButtons: [{ text: 'Short rest', result: 1001 }, { text: 'Long rest', result: 1002 }] });
+    const r = await c.callGenericPopup('<div class="dme-wrap"><h3>Rest</h3><p>Short rest (1 hour) restores short-rest uses. Long rest (8 hours) restores short- and long-rest uses and removes one level of exhaustion.</p><p class="dme-muted">Rests give no HP. Wounds heal day by day (bed rest heals fastest), and the DM applies it each new day. One long rest per day.</p></div>', c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Cancel', customButtons: [{ text: 'Short rest', result: 1001 }, { text: 'Long rest', result: 1002 }] });
     if (r !== 1001 && r !== 1002) return;
     const long = r === 1002;
+    if (long && S.meta.lastLongRest === S.scene.day) {
+        await c.callGenericPopup(`<div class="dme-wrap"><h3>Already rested</h3><p>${esc(S.pc.name || 'She')} already took a long rest on Day ${S.scene.day}. Only one long rest counts per 24 hours, so this one restores nothing.</p><p class="dme-muted">Start the next day with 🌅 New day first.</p></div>`, c.POPUP_TYPE.TEXT);
+        return;
+    }
+    if (long) S.meta.lastLongRest = S.scene.day;
     const restored = [];
     for (const res of Object.values(S.res)) {
         if (res.reset === 'short' || (long && res.reset === 'long')) {
