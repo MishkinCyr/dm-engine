@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.4.4';
+const VERSION = '0.4.5';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -389,9 +389,21 @@ function extractJson(text) {
     return null;
 }
 
-async function askAI(system, prompt, length = 1800) {
-    const out = await ctx().generateRaw({ systemPrompt: system, prompt, responseLength: length });
-    return typeof out === 'string' ? out : String(out ?? '');
+/**
+ * A side request to the AI. Thinking models spend their thinking out of the same token budget,
+ * so the budget is generous, and an empty answer is retried once with more room.
+ */
+async function askAI(system, prompt, length = 6000) {
+    let lastErr;
+    for (const len of [length, length * 2]) {
+        try {
+            const out = await ctx().generateRaw({ systemPrompt: system, prompt, responseLength: len });
+            const text = typeof out === 'string' ? out : String(out ?? '');
+            if (text.trim()) return text;
+            lastErr = new Error('the AI returned an empty answer');
+        } catch (e) { lastErr = e; }
+    }
+    throw lastErr;
 }
 
 async function spawnFront() {
@@ -418,7 +430,7 @@ RULES
 
 Return exactly this JSON (strings only, all fields filled):
 {"name":"2-4 words","region":"where it lives","publicFace":"1-2 sentences","truth":"2-3 sentences, hidden","stages":"1-2: ... | 3-4: ... | 5-6: ... | 7-8: ...","nextMove":"what happens at its next tick if no one interferes","hooks":"2-3 ways it can reach the PC through people, work, or places","branches":"how engagement could change its ending, 2-3 options","ending":"what the world becomes if it is ignored to 8/8"}`;
-    const j = extractJson(await askAI(system, prompt, 1600));
+    const j = extractJson(await askAI(system, prompt));
     if (!j || !j.name) throw new Error('The AI did not return a usable World Front.');
     const f = {
         id: S.meta.nextFrontId++, name: String(j.name), clock: 1, max: 8, status: 'active', region: String(j.region || ''), scale: seed.scale, threat: seed.threat,
@@ -1185,8 +1197,10 @@ async function showWorld() {
     h += '<h3>World log</h3>';
     h += S.log.length ? `<ul>${S.log.slice(-25).reverse().map((e) => `<li><b>Day ${e.day}</b> — ${esc(e.text)}</li>`).join('')}</ul>` : '<p class="dme-muted">Empty.</p>';
     h += `<h3>Recent changes</h3><ul>${S.ledger.slice(-15).reverse().map((e) => `<li><span class="dme-muted">Day ${e.day}</span> ${esc(e.t)}</li>`).join('')}</ul>`;
-    const r = await popup(h, { customButtons: [{ text: '✏️ Edit scene & clocks', result: 1001 }] });
+    const grow = activeFronts().length < (S.meta.frontTarget || FRONT_TARGET);
+    const r = await popup(h, { customButtons: [{ text: '✏️ Edit scene & clocks', result: 1001 }, ...(grow ? [{ text: '🌱 Grow a Front now', result: 1002 }] : [])] });
     if (r === 1001) await editWorld();
+    if (r === 1002) { S.meta.spawnPending = true; await runSpawnIfPending(); }
 }
 
 async function editWorld() {
@@ -1287,7 +1301,7 @@ async function doSync() {
         const toolDocs = TOOLS.filter((t) => !['dm_truth', 'dm_combat'].includes(t.name)).map((t) => `${t.name}: ${t.description} Args: ${JSON.stringify(t.properties)}`).join('\n');
         const system = 'You audit a tabletop campaign tracker against the story. You answer with one JSON object and nothing else.';
         const prompt = `TRACKER STATE (JSON):\n${stateSummaryForAI()}\n\nRECENT STORY (oldest first):\n${recentChatText()}\n\nTASK: find changes the story clearly shows that the tracker does not have, or has wrong: HP, conditions, uses spent, items gained or lost or moved, coin, spells prepared, people met or attitudes changed, who is present, scene (watch, location), clocks, threats. Only what the story states plainly; no guesses, no hidden facts. Never advance the day. Ignore anything the tracker already shows.\n\nTOOLS YOU MAY USE:\n${toolDocs}\n\nReturn: {"ops":[{"tool":"dm_item","args":{...},"why":"short quote or reason"}]}. Return {"ops":[]} if the tracker is right.`;
-        const j = extractJson(await askAI(system, prompt, 1500));
+        const j = extractJson(await askAI(system, prompt));
         ops = Array.isArray(j?.ops) ? j.ops.filter((o) => TOOL[o.tool] && !['dm_truth', 'dm_combat'].includes(o.tool)).map((o) => { if (o.tool === 'dm_scene' && o.args) delete o.args.day; return o; }) : null;
         if (!ops) throw new Error('The AI did not return a usable answer.');
     } catch (e) {
@@ -1388,7 +1402,7 @@ async function newCampaignWizard() {
             toast('Building the opening state…');
             const system = 'You convert a tabletop RPG character sheet and a starting situation into JSON for a campaign tracker. You answer with one JSON object and nothing else.';
             const prompt = `CHARACTER SHEET (the player's persona):\n${persona || '(none)'}\n\nSETTING: ${out.fields.setting || '(not given)'}\n\nSTARTING SITUATION (wins over the sheet where they differ):\n${out.fields.start || '(not given: use the sheet at full health and full uses)'}\n\nRULES\n- res: every limited use on the sheet: each spell-slot level, per-rest features, racial spells, companion uses ("Companion: power"), and pools. cur = uses left now, max = full, reset = "short", "long", or "none".\n- items: everything worn or carried, plus anything the situation says is elsewhere (where = the place). A container's contents get where = the container's name.\n- spells: names only, as printed. Cantrips in "cantrips"; leveled spells known in "book"; today's prepared in "prepared"; spells cast without slots (racial, feat, innate) in "innate". prepMax = how many they can prepare (0 if not a preparer).\n- people: only companions and people the situation names.\n- Leave out anything you don't know rather than inventing it.\n\nReturn exactly this shape:\n${SETUP_SCHEMA}`;
-            const j = extractJson(await askAI(system, prompt, 3000));
+            const j = extractJson(await askAI(system, prompt));
             if (!j || !j.pc) throw new Error('The AI did not return a usable sheet.');
             state = hydrate({ ...j, meta: { setting: j.setting || out.fields.setting || '' } });
             if (!state.pc.name || state.pc.name === 'PC') state.pc.name = c.name1 || 'PC';
@@ -1424,7 +1438,7 @@ async function writeMissingSpells(names, persona) {
         toast(`Writing rules for ${names.length} spell(s) not in the library…`);
         const system = 'You write concise, accurate D&D 2024 (5.5e) spell entries. You answer with one JSON object and nothing else.';
         const prompt = `Write a rules entry for each of these spells: ${names.join(', ')}.\nIf the character sheet below describes one of them, follow the sheet. Otherwise use the official rules as you know them, in your own words, keeping every number.\nCHARACTER SHEET:\n${persona || '(none)'}\n\nReturn {"spells":[{"n":"name","l":level (0 = cantrip),"s":"school","t":"casting time","r":"range","c":"components","d":"duration","conc":true|false,"rit":true|false,"desc":"what it does, 1-4 sentences with all numbers","hi":"higher levels or empty"}]}`;
-        const j = extractJson(await askAI(system, prompt, 2500));
+        const j = extractJson(await askAI(system, prompt));
         const list = Array.isArray(j?.spells) ? j.spells : [];
         for (const s of list) if (s?.n) { const e = makeCustom(s); S.spells.custom[spellKey(e.n)] = e; }
         S = hydrate(S);
