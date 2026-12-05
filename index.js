@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.4.5';
+const VERSION = '0.4.6';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -351,7 +351,8 @@ function advanceDay() {
     }
     lines.push(`Town Event: d12 = ${d(12)} (in a settlement, if the campaign has a Town Event table).`);
     lines.push(`The World Knocks: d10 = ${rollKnock()}.`);
-    if (activeFronts().length < (S.meta.frontTarget || FRONT_TARGET)) S.meta.spawnPending = true;
+    const every = S.meta.frontEvery ?? 3;
+    if (activeFronts().length < (S.meta.frontTarget || FRONT_TARGET) && (!S.meta.lastFrontDay || S.scene.day - S.meta.lastFrontDay >= every)) S.meta.spawnPending = true;
     S.meta.newDay = { day: S.scene.day, lines };
     ledger(`Day ${S.scene.day} begins`);
     return lines;
@@ -397,9 +398,24 @@ async function askAI(system, prompt, length = 6000) {
     let lastErr;
     for (const len of [length, length * 2]) {
         try {
-            const out = await ctx().generateRaw({ systemPrompt: system, prompt, responseLength: len });
-            const text = typeof out === 'string' ? out : String(out ?? '');
-            if (text.trim()) return text;
+            const c = ctx();
+            let text = '';
+            if (typeof c.generateRawData === 'function') {
+                // Read the answer ourselves: the chat clean-up (regex scripts, sentence trimming) can empty a JSON answer.
+                const data = await c.generateRawData({ systemPrompt: system, prompt, responseLength: len });
+                const choice = data?.choices?.[0];
+                text = choice?.message?.content ?? choice?.text ?? (typeof c.extractMessageFromData === 'function' ? c.extractMessageFromData(data) : '') ?? '';
+                if (!String(text).trim()) {
+                    console.warn('[DM Engine] empty AI answer', data);
+                    const thought = choice?.message?.reasoning_content || choice?.message?.reasoning;
+                    lastErr = new Error(choice?.finish_reason === 'length' || thought ? 'the AI used its whole budget thinking' : `the AI returned an empty answer${choice?.finish_reason ? ' (' + choice.finish_reason + ')' : ''}`);
+                    continue;
+                }
+            } else {
+                const out = await c.generateRaw({ systemPrompt: system, prompt, responseLength: len });
+                text = typeof out === 'string' ? out : String(out ?? '');
+            }
+            if (String(text).trim()) return String(text);
             lastErr = new Error('the AI returned an empty answer');
         } catch (e) { lastErr = e; }
     }
@@ -438,6 +454,7 @@ Return exactly this JSON (strings only, all fields filled):
         branches: String(j.branches || ''), ending: String(j.ending || ''), born: S.scene.day, seed: `${seed.who} | wants ${seed.wants} | by ${seed.means} | ${seed.scale} | "${seed.words.join('", "')}"`,
     };
     S.fronts.push(f);
+    S.meta.lastFrontDay = S.scene.day;
     S.log.push({ day: S.scene.day, text: `Something new stirs: ${f.name}. ${f.publicFace}` });
     ledger(`New World Front: #${f.id} ${f.name} (1/8)`);
     refreshWorld();
@@ -1207,7 +1224,7 @@ async function editWorld() {
     const sc = S.scene;
     let h = '<h3>Scene</h3><div class="dme-row">' + field('Day', 'day', sc.day, 'number') + field('Watch', 'watch', sc.watch, 'number') + field('Danger', 'danger', sc.danger, 'number') + field('Chaos', 'chaos', sc.chaos, 'number') + field('Tension', 'tension', sc.tension, 'number') + field('Renown', 'renown', sc.renown || 0, 'number') + field('Standing', 'standing', sc.standing || 0, 'number') + '</div>';
     h += field('Location', 'location', sc.location) + field('Weapons drawn', 'weapons', sc.weapons);
-    h += `<div class="dme-row">${field('World Fronts to keep active', 'frontTarget', S.meta.frontTarget || FRONT_TARGET, 'number')}</div>`;
+    h += `<div class="dme-row">${field('World Fronts to keep active', 'frontTarget', S.meta.frontTarget || FRONT_TARGET, 'number')}${field('Days between new Fronts', 'frontEvery', S.meta.frontEvery ?? 3, 'number')}</div>`;
     h += '<p class="dme-muted">Changing the day here does not roll the world. Use 🌅 New day for that.</p>';
     h += '<h3>Clocks</h3>' + editTable('clocks', [{ k: 'name', label: 'Clock' }, { k: 'cur', label: 'Now', type: 'number', def: 0 }, { k: 'max', label: 'Max', type: 'number', def: 6 }, { k: 'stage', label: 'Stage' }], S.clocks, '+ Add clock');
     h += '<h3>Open threats</h3>' + editTable('threats', [{ k: 'text', label: 'Threat' }, { k: 'seen', label: 'Seen', type: 'number', def: 1 }], S.threats, '+ Add threat');
@@ -1217,6 +1234,7 @@ async function editWorld() {
     for (const k of ['day', 'watch', 'danger', 'chaos', 'tension', 'renown', 'standing']) if (Number(f[k]) !== Number(sc[k] || 0)) { sum.push(`${k} ${sc[k]}→${f[k]}`); sc[k] = Number(f[k]); }
     for (const k of ['location', 'weapons']) if (f[k] !== sc[k]) { sum.push(`${k}: ${f[k]}`); sc[k] = f[k]; }
     if (Number(f.frontTarget) !== (S.meta.frontTarget || FRONT_TARGET)) { S.meta.frontTarget = Math.max(0, Number(f.frontTarget) || 0); sum.push(`World Fronts kept active: ${S.meta.frontTarget}`); }
+    if (Number(f.frontEvery) !== (S.meta.frontEvery ?? 3)) { S.meta.frontEvery = Math.max(0, Number(f.frontEvery) || 0); sum.push(`days between new Fronts: ${S.meta.frontEvery}`); }
     const clocks = out.tables.clocks.filter((c) => String(c.name).trim()).map((c) => ({ name: c.name.trim(), cur: Number(c.cur) || 0, max: Number(c.max) || 1, stage: c.stage || '' }));
     if (JSON.stringify(clocks) !== JSON.stringify(S.clocks.map((c) => ({ name: c.name, cur: c.cur, max: c.max, stage: c.stage || '' })))) { S.clocks = clocks; sum.push('clocks updated'); }
     const threats = out.tables.threats.filter((t) => String(t.text).trim()).map((t) => ({ text: t.text.trim(), seen: Number(t.seen) || 1 }));
@@ -1265,7 +1283,7 @@ async function doNewDay() {
     if (!S) return noCampaign();
     const c = ctx();
     const grow = activeFronts().length < (S.meta.frontTarget || FRONT_TARGET);
-    const ok = await c.callGenericPopup(`<div class="dme-wrap"><h3>🌅 New day</h3><p>Move to <b>Day ${S.scene.day + 1}</b>, Watch 1. The engine rolls the world's dice for the day (Chaos, World Fronts, Town Event, World Knocks), and the DM uses them in the next reply.${grow ? ' The world also grows a new World Front.' : ''}</p></div>`, c.POPUP_TYPE.CONFIRM, '', { okButton: 'Begin the day', cancelButton: 'Cancel' });
+    const ok = await c.callGenericPopup(`<div class="dme-wrap"><h3>🌅 New day</h3><p>Move to <b>Day ${S.scene.day + 1}</b>, Watch 1. The engine rolls the world's dice for the day (Chaos, World Fronts, Town Event, World Knocks), and the DM uses them in the next reply.${grow && (!S.meta.lastFrontDay || S.scene.day + 1 - S.meta.lastFrontDay >= (S.meta.frontEvery ?? 3)) ? ' The world may also grow a new World Front.' : ''}</p></div>`, c.POPUP_TYPE.CONFIRM, '', { okButton: 'Begin the day', cancelButton: 'Cancel' });
     if (ok !== c.POPUP_RESULT.AFFIRMATIVE) return;
     advanceDay();
     refreshWorld();
