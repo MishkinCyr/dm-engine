@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.4.2';
+const VERSION = '0.4.3';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -530,6 +530,11 @@ const TOOLS = [
                 const key = findPerson(a.target);
                 if (!key) throw new Error(`No person named "${a.target}". Add them with dm_person first.`);
                 who = S.people[key]; label = key;
+                if (!who.hpMax && (a.hp_change || a.set_hp !== undefined)) {
+                    const note = a.hp_change ? `${a.hp_change < 0 ? 'took ' + -a.hp_change + ' damage' : 'healed ' + a.hp_change}` : `HP set to ${a.set_hp}`;
+                    ledger(`${label}: ${note}${a.reason ? ` (${a.reason})` : ''} (no HP on record)`);
+                    return `${label}: ${note}. No HP is on record for them; for a foe in a fight use dm_combat, or set hp_max with dm_person to track it.`;
+                }
                 if (who.hp === undefined) { who.hp = 0; who.hpMax = 0; }
             }
             const out = [];
@@ -672,6 +677,7 @@ const TOOLS = [
         properties: {
             name: { type: 'string' }, attitude: { type: 'string' }, bond_change: { type: 'integer' }, wants: { type: 'string' },
             notes: { type: 'string' }, present: { type: 'boolean' }, mood: { type: 'string' }, position: { type: 'string' },
+            hp_max: { type: 'integer', description: 'only for someone whose HP should be tracked outside combat' },
             reason: { type: 'string' },
         },
         required: ['name'],
@@ -686,6 +692,7 @@ const TOOLS = [
             if (a.bond_change) { p.bond = Math.max(0, Math.min(5, (p.bond || 0) + a.bond_change)); out.push(`Bond ${p.bond}/5`); }
             for (const k of ['wants', 'notes', 'mood', 'position']) if (a[k] !== undefined) { p[k] = a[k]; out.push(`${k}: ${a[k]}`); }
             if (a.present !== undefined) { p.present = a.present; out.push(a.present ? 'present' : 'left'); }
+            if (a.hp_max) { p.hpMax = a.hp_max; if (p.hp === undefined || p.hp > p.hpMax || !p.hp) p.hp = a.hp_max; out.push(`HP ${p.hp}/${p.hpMax}`); }
             p.lastSeen = S.scene.day;
             ledger(`${isNew ? 'Met' : 'Person'} ${key}: ${out.join(', ') || 'noted'}${a.reason ? ` (${a.reason})` : ''}`);
             if (isNew) refreshWorld();
@@ -1568,10 +1575,21 @@ function onToolCallsPerformed() {
  * During a tool round the post-history block (the dice and turn procedure) lands after the tool results,
  * where the model reads it as a new player message with no action in it. Move it back in front of the round.
  */
+let frozenTP = null; // { key, content } the turn procedure (with its dice) as first sent this turn
+
 function fixTurnOrder(msgs) {
     const isTP = (m) => typeof m?.content === 'string' && m.content.trimStart().startsWith('[TURN PROCEDURE');
     const tp = msgs.map((m, i) => (isTP(m) ? i : -1)).filter((i) => i >= 0).pop();
     if (tp === undefined) return;
+    // One dice pool per turn: SillyTavern re-rolls the pool on every request, so in a tool round
+    // the second request would see different dice than the rolls already made. Reuse the first.
+    const chat = ctx().chat || [];
+    let lu = chat.length - 1;
+    while (lu >= 0 && !chat[lu]?.is_user) lu--;
+    const toolRound = chat.slice(lu + 1).some((m) => Array.isArray(m?.extra?.tool_invocations));
+    const key = lu >= 0 ? `${lu}|${chat[lu].send_date}|${chat[lu].mes?.length}` : 'none';
+    if (toolRound && frozenTP?.key === key) msgs[tp].content = frozenTP.content;
+    else frozenTP = { key, content: msgs[tp].content };
     let first = -1;
     for (let i = tp - 1; i >= 0; i--) {
         const m = msgs[i];
