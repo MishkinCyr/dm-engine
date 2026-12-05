@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.3.1';
+const VERSION = '0.4.0';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -270,14 +270,9 @@ function buildNowText() {
         for (const f of c.foes || []) L.push(`Foe: ${f.name} | ${f.role || ''} | HP ${f.hp}/${f.hpMax} | ${f.stats || ''}${f.conditions ? ' | ' + f.conditions : ''} | acted: ${f.acted ? 'yes' : 'no'}`);
         if (c.positions) L.push(`Positions: ${c.positions}`);
     }
-    if (narrateOnly) L.push('THIS TURN IS ALREADY RECORDED (see the changes below). Your tools are off for this one reply: just write it, from the decisions those changes show.');
     if (S.meta.opening?.pending) {
         L.push('OPENING — the engine has rolled the campaign\'s opening and set the place. Don\'t roll it again:');
         for (const l of S.meta.opening.lines) L.push(`- ${l}`);
-    }
-    if (S.meta.toolErrors?.length) {
-        L.push('YOUR LAST RECORDING HAD ERRORS (nothing else from it was lost). Fix them with the tools this turn:');
-        for (const e of S.meta.toolErrors) L.push(`- ${e}`);
     }
     const nd = S.meta.newDay;
     if (nd && nd.day === sc.day) {
@@ -485,7 +480,7 @@ const TOOLS = [
     {
         name: 'dm_scene',
         displayName: 'Scene',
-        description: 'Update the scene: day, watch (1-6), location, danger (1-5), mode (Settlement or Wilderness), chaos (3-9), tension (0-6), weapons (what the PC has drawn), renown and standing (standing = with the people of the current place), travel (Wilderness only: destination and miles, pace, weather, rations, water), encounter (a built but not yet started encounter: name | Threat | composition | Edge | goal; empty string to clear). Advancing the day makes the engine roll that day\'s world dice (Chaos, World Fronts, Town Event, World Knocks); they appear in CURRENT STATE next reply. Send only the fields that change.',
+        description: 'Update the scene: day, watch (1-6), location, danger (1-5), mode (Settlement or Wilderness), chaos (3-9), tension (0-6), weapons (what the PC has drawn), renown and standing (standing = with the people of the current place), travel (Wilderness only: destination and miles, pace, weather, rations, water), encounter (a built but not yet started encounter: name | Threat | composition | Edge | goal; empty string to clear). Advancing the day makes the engine roll that day\'s world dice (Chaos, World Fronts, Town Event, World Knocks); the tool returns them: use those results. Send only the fields that change.',
         properties: {
             day: { type: 'integer' }, watch: { type: 'integer' }, location: { type: 'string' }, danger: { type: 'integer' },
             mode: { type: 'string', enum: ['Settlement', 'Wilderness'] }, chaos: { type: 'integer' }, tension: { type: 'integer' },
@@ -819,63 +814,22 @@ function registerTools() {
             parameters: { $schema: 'http://json-schema.org/draft-04/schema#', type: 'object', properties: t.properties, required: t.required },
             action: async (args) => runTool(t, args),
             formatMessage: () => '',
-            shouldRegister: () => !!S && !narrateOnly,
-            // Silent: no follow-up generation. The DM writes the reply first and records at the end,
-            // so each turn is one request, and the tool chatter never fills the chat.
-            stealth: true,
+            shouldRegister: () => !!S,
         });
     }
 }
 
-let batch = null; // { errors: [], timer }
-let narrateOnly = false; // tools are off for one follow-up reply
-
-/** Run one DM tool call. Errors are collected and shown to the DM in CURRENT STATE next turn. */
+/** Run one DM tool call. Errors go back to the DM as the tool's answer, so it can fix the call at once. */
 function runTool(t, args) {
-    if (!batch) {
-        batch = { errors: [], timer: null };
-        if (S) { S.meta.toolErrors = []; S.meta.opening = S.meta.opening ? { ...S.meta.opening, pending: false } : S.meta.opening; }
-    }
+    if (S?.meta.opening?.pending) S.meta.opening.pending = false;
     let result;
     try {
         result = t.action(args || {});
     } catch (e) {
-        const msg = `${t.name} ${JSON.stringify(args || {})}: ${e.message}`;
-        batch.errors.push(msg);
-        if (S) S.meta.toolErrors = [...batch.errors];
         result = `Error: ${e.message}`;
     }
-    clearTimeout(batch.timer);
-    batch.timer = setTimeout(afterTools, 400);
     updateInjections();
     return result;
-}
-
-/** After a batch of silent tool calls: save the state on the DM's reply, and make sure a reply exists. */
-async function afterTools() {
-    const b = batch; batch = null;
-    if (!S || !b) return;
-    const c = ctx();
-    if (b.errors.length) toast(`The DM's record had ${b.errors.length} problem(s); the DM will see them next turn. ${b.errors[0]}`, 'warning');
-    let last = c.chat[c.chat.length - 1];
-    const isReply = last && !last.is_user && !last.is_system;
-    if (isReply) {
-        stampMessage(last);
-        await c.saveChat();
-        updateInjections();
-    }
-    // The DM recorded changes but wrote no reply: ask for the reply now, with the tools switched off.
-    const empty = !isReply || !String(last.mes || '').replace(/<[^>]+>/g, '').trim();
-    if (empty) {
-        if (isReply && typeof c.deleteLastMessage === 'function') await c.deleteLastMessage();
-        const recorded = S.ledger.slice(-12).map((e) => e.t).join('; ');
-        await postNote(`📝 <b>Recorded:</b> ${esc(recorded)}`);
-        narrateOnly = true;
-        updateInjections();
-        setTimeout(async () => {
-            try { await c.generate('normal'); } catch (e) { console.error('[DM Engine] follow-up failed', e); } finally { narrateOnly = false; updateInjections(); }
-        }, 600);
-    }
 }
 
 // ---------------------------------------------------------------- popup helpers
@@ -1586,18 +1540,63 @@ function onGenerationStarted(type) {
     updateInjections();
 }
 
+/**
+ * After a round of tool calls: keep the DM's thinking once (not once per call, which bloats the chat),
+ * replace the spoiler-filled JSON with a short note, and save the state on that message.
+ */
 function onToolCallsPerformed() {
     const chat = ctx().chat;
-    stampMessage(chat[chat.length - 1]);
+    const mes = chat[chat.length - 1];
+    const inv = mes?.extra?.tool_invocations;
+    if (Array.isArray(inv) && inv.length) {
+        const reasoning = inv.find((i) => i.reasoning)?.reasoning || '';
+        if (reasoning) mes.extra.dme_reasoning = reasoning;
+        for (const i of inv) delete i.reasoning;
+        const counts = {};
+        for (const i of inv) counts[i.displayName || i.name] = (counts[i.displayName || i.name] || 0) + 1;
+        const errs = inv.filter((i) => String(i.result || '').startsWith('Error')).length;
+        mes.mes = `📝 <i>Recorded: ${esc(Object.entries(counts).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', '))}${errs ? ` (${errs} to fix)` : ''}</i>`;
+        if (Array.isArray(mes.swipes)) mes.swipes[mes.swipe_id || 0] = mes.mes;
+    }
+    stampMessage(mes);
     updateInjections();
 }
 
+/** DeepSeek: give the model its own thinking back between tool calls in the same turn, so it continues instead of starting over. */
+function onPromptReady(data) {
+    try {
+        const c = ctx();
+        if (!S || data?.dryRun || c.mainApi !== 'openai' || c.chatCompletionSettings?.chat_completion_source !== 'deepseek') return;
+        const msgs = data.chat;
+        if (!Array.isArray(msgs)) return;
+        const byId = new Map();
+        const chat = c.chat || [];
+        let lastUser = chat.length - 1;
+        while (lastUser >= 0 && !chat[lastUser]?.is_user) lastUser--;
+        for (let i = lastUser + 1; i < chat.length; i++) {
+            const m = chat[i];
+            const r = m?.extra?.dme_reasoning;
+            if (!r) continue;
+            for (const inv of m.extra.tool_invocations || []) byId.set(inv.id, r);
+        }
+        if (!byId.size) return;
+        for (const m of msgs) {
+            if (m?.role !== 'assistant' || !Array.isArray(m.tool_calls)) continue;
+            const r = m.tool_calls.map((tc) => byId.get(tc.id)).find(Boolean);
+            if (r) m.reasoning_content = r;
+        }
+    } catch (e) { console.error('[DM Engine] prompt-ready hook failed', e); }
+}
+
 async function onMessageReceived() {
-    if (dirty && S) {
-        const chat = ctx().chat;
-        stampMessage(chat[chat.length - 1]);
-        await ctx().saveChat();
+    const chat = ctx().chat;
+    let changed = false;
+    // The turn is over: the thinking kept for the tool round is no longer needed.
+    for (let i = chat.length - 1; i >= 0 && !chat[i]?.is_user; i--) {
+        if (chat[i]?.extra?.dme_reasoning) { delete chat[i].extra.dme_reasoning; changed = true; }
     }
+    if (dirty && S) { stampMessage(chat[chat.length - 1]); changed = true; }
+    if (changed) await ctx().saveChat();
     updateInjections();
 }
 
@@ -1624,6 +1623,7 @@ jQuery(async () => {
     c.eventSource.on(ev.TOOL_CALLS_PERFORMED, onToolCallsPerformed);
     c.eventSource.on(ev.MESSAGE_RECEIVED, onMessageReceived);
     if (ev.GENERATION_ENDED) c.eventSource.on(ev.GENERATION_ENDED, onGenerationEnded);
+    if (ev.CHAT_COMPLETION_PROMPT_READY) c.eventSource.on(ev.CHAT_COMPLETION_PROMPT_READY, onPromptReady);
     onChatChanged();
     console.log(`[DM Engine] ${VERSION} loaded`);
 });
