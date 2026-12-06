@@ -1504,18 +1504,21 @@ async function writeMissingSpells(names, persona) {
 
 async function showSetup() {
     const c = ctx();
+    let starts = [];
+    try { starts = await (await fetch(new URL('./presets/index.json', import.meta.url))).json(); } catch { starts = []; }
     const r = await c.callGenericPopup(`<div class="dme-wrap"><h3>DM Engine setup</h3>
         <p>${S ? 'This chat already has a campaign. Starting a new one replaces its state from this point on.' : 'This chat has no campaign yet.'}</p>
         <p><b>🆕 New campaign</b>: describe the start in plain words; the engine reads your persona and builds the sheet for you to check.</p>
-        <p><b>Start Askyl</b>: Askyl's ready-made opening (captive in Menzoberranzan; no World Fronts yet, so the world builds itself).</p>
+        ${starts.map((p) => `<p><b>${esc(p.button)}</b>: ${esc(p.desc || p.label)}.</p>`).join('')}
         <p><b>Edit raw state</b>: every value as JSON, for anything the ✏️ buttons don't cover.</p>
         <p class="dme-muted">DM Engine ${VERSION} · spell library: SRD 5.2, ${LIB.size} spells (CC-BY-4.0, Wizards of the Coast)</p></div>`,
-    c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Close', customButtons: [{ text: '🆕 New campaign', result: 1001 }, { text: 'Start Askyl', result: 1002 }, { text: 'Edit raw state', result: 1003 }, { text: 'Clear campaign', result: 1004 }] });
+    c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Close', customButtons: [{ text: '🆕 New campaign', result: 1001 }, ...starts.map((p, i) => ({ text: p.button, result: 2000 + i })), { text: 'Edit raw state', result: 1003 }, { text: 'Clear campaign', result: 1004 }] });
     const confirmReplace = async () => !S || (await c.callGenericPopup('Replace this chat\'s campaign?', c.POPUP_TYPE.CONFIRM)) === c.POPUP_RESULT.AFFIRMATIVE;
     if (r === 1001) { if (await confirmReplace()) await newCampaignWizard(); }
-    else if (r === 1002) {
+    else if (r >= 2000 && starts[r - 2000]) {
         if (!(await confirmReplace())) return;
-        try { await startCampaign(await loadPreset('askyl.json'), 'Askyl in Menzoberranzan'); } catch (e) { toast(e.message, 'error'); }
+        const p = starts[r - 2000];
+        try { await startCampaign(await loadPreset(p.file), p.label); } catch (e) { toast(e.message, 'error'); }
     } else if (r === 1003) {
         const text = await c.callGenericPopup('Edit the state (JSON). Invalid JSON is rejected.', c.POPUP_TYPE.INPUT, JSON.stringify(S || blankState(), null, 2), { rows: 30, wide: true, large: true, okButton: 'Save' });
         if (typeof text !== 'string' || !text.trim()) return;
