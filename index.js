@@ -1372,7 +1372,7 @@ function pickRow(rows, roll) {
 // Opening tables. A row may be a string or an object with:
 // text, sub {die, rows} (rolled and appended), site (remembered for later rows' {site}),
 // location (may hold {site}), danger, dangerAdd, hp, exhaustion, conditions [],
-// gear [{items, where}], rescuers (later rows use their rescue variant),
+// injury (replaces the preset's placeholder raid wound), gear [{items, where}], rescuers (later rows use their rescue variant),
 // rescue {text, location, gearWhere}.
 function rollOpening(op) {
     const lines = [];
@@ -1401,6 +1401,7 @@ function rollOpening(op) {
         if (r.hp) S.pc.hp = Math.min(r.hp, S.pc.hpMax || r.hp);
         if (r.exhaustion) S.pc.exhaustion = Math.max(S.pc.exhaustion || 0, r.exhaustion);
         for (const cnd of r.conditions || []) if (!S.pc.conditions.includes(cnd)) S.pc.conditions.push(cnd);
+        if (r.injury) S.notes.injuries = [r.injury, ...S.notes.injuries.filter((x) => !/^Raid wound/i.test(x))];
         for (const g of r.gear || []) {
             for (const name of g.items) { const it = S.items.find((i) => norm(i.name) === norm(name)); if (it) it.where = g.where; }
         }

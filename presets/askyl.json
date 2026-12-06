@@ -406,9 +406,7 @@
       "A forge, a door, and a lock she made herself."
     ],
     "debts": [],
-    "injuries": [
-      "Raid wound under the ribs, stitched (heals with rest)"
-    ]
+    "injuries": []
   },
   "people": {
     "Drizzle": {
@@ -457,7 +455,7 @@
       "Spellbook"
     ],
     "ask": [
-      "Your one job from it: choose his magic's scent (a school and scent that fit who he was and his aim, plus one note under it she can't name) and record it with dm_truth, key \"Raid: his scent\". Then run the Scene Check and narrate her waking exactly as \"Raid: how she's held\" says: a harsh roll is harsh, a soft one soft. The raiders roll sets who and where; the held roll sets how. Fit the room to the place. Her captors know what they saw: a guard with two blades and glowing markings who fought them (\"Raid: what she did in the fight\"). Greet that, not her craft. Unless the raiders' entry says they came for a smith, nobody knows she made anything until play shows them."
+      "Your one job from it: choose his magic's scent (a school and scent that fit who he was and his aim, plus one note under it she can't name) and record it with dm_truth, key \"Raid: his scent\". Then run the Scene Check and narrate her waking exactly as \"Raid: how she's held\" says: a harsh roll is harsh, a soft one soft. The raiders roll sets who and where; the held roll sets how. Fit the room to the place. Her captors know what they saw: a guard with two blades and glowing markings who fought them (\"Raid: what she did in the fight\"). Greet that, not her craft. Unless the raiders' entry says they came for a smith, nobody knows she made anything until play shows them. Her wound is real: tend it, feel it, let it limit her."
     ],
     "tables": [
       {
@@ -1058,6 +1056,96 @@
           "4": "Killed two, one of them an officer. Someone in charge wants her to pay for it.",
           "5": "Turned a spell back on its caster and killed their mage. They saw her markings blaze, and they're afraid of her magic.",
           "6": "Held a stairway alone until a sleep-spell took her. Several dead; her guards are frightened of her, and some want her dead."
+        }
+      },
+      {
+        "key": "Raid: her wound",
+        "die": 12,
+        "rows": {
+          "1": {
+            "text": "A deep stab under the left ribs, stitched in a hurry (serious, about 4 weeks; twisting and heavy lifting hurt).",
+            "conditions": [
+              "Wound: stab under left ribs"
+            ],
+            "injury": "A deep stab under the left ribs, stitched in a hurry (serious, about 4 weeks; twisting and heavy lifting hurt)."
+          },
+          "2": {
+            "text": "A crossbow bolt through the right thigh, the head cut out (serious, about 4 weeks; she limps and can't run far).",
+            "conditions": [
+              "Wound: bolt through right thigh"
+            ],
+            "injury": "A crossbow bolt through the right thigh, the head cut out (serious, about 4 weeks; she limps and can't run far)."
+          },
+          "3": {
+            "text": "A cracked skull from a mace (serious, about 3 weeks; headaches, and the world tilts if she rises fast).",
+            "conditions": [
+              "Wound: cracked skull"
+            ],
+            "injury": "A cracked skull from a mace (serious, about 3 weeks; headaches, and the world tilts if she rises fast)."
+          },
+          "4": {
+            "text": "Two broken fingers on her left hand, splinted (minor, about 2 weeks; fine work with that hand is clumsy).",
+            "conditions": [
+              "Wound: two broken fingers, left hand"
+            ],
+            "injury": "Two broken fingers on her left hand, splinted (minor, about 2 weeks; fine work with that hand is clumsy)."
+          },
+          "5": {
+            "text": "A fire spell's burn across her back and shoulder, blistered and raw (serious, about 3 weeks; armour and straps chafe).",
+            "conditions": [
+              "Wound: burned back and shoulder"
+            ],
+            "injury": "A fire spell's burn across her back and shoulder, blistered and raw (serious, about 3 weeks; armour and straps chafe)."
+          },
+          "6": {
+            "text": "A slash across her right forearm to the bone (serious, about 4 weeks; her grip on that side is weak).",
+            "conditions": [
+              "Wound: forearm slashed to the bone"
+            ],
+            "injury": "A slash across her right forearm to the bone (serious, about 4 weeks; her grip on that side is weak)."
+          },
+          "7": {
+            "text": "Cracked ribs from a hammer blow (minor, about 2 weeks; every deep breath catches).",
+            "conditions": [
+              "Wound: cracked ribs"
+            ],
+            "injury": "Cracked ribs from a hammer blow (minor, about 2 weeks; every deep breath catches)."
+          },
+          "8": {
+            "text": "A sprained ankle and deep bruising from a fall down the tower stairs (minor, about 10 days; sprinting and climbing hurt).",
+            "conditions": [
+              "Wound: sprained ankle"
+            ],
+            "injury": "A sprained ankle and deep bruising from a fall down the tower stairs (minor, about 10 days; sprinting and climbing hurt)."
+          },
+          "9": {
+            "text": "A spear thrust through the left shoulder (serious, about 5 weeks; she can't raise that arm above her head).",
+            "conditions": [
+              "Wound: spear through left shoulder"
+            ],
+            "injury": "A spear thrust through the left shoulder (serious, about 5 weeks; she can't raise that arm above her head)."
+          },
+          "10": {
+            "text": "Lightning-burned hands, fingertips split and numb (minor, about 2 weeks; delicate work is hard).",
+            "conditions": [
+              "Wound: lightning-burned hands"
+            ],
+            "injury": "Lightning-burned hands, fingertips split and numb (minor, about 2 weeks; delicate work is hard)."
+          },
+          "11": {
+            "text": "A shoulder wrenched out and put back roughly, and a gash along her scalp (minor, about 2 weeks; that arm is stiff and weak).",
+            "conditions": [
+              "Wound: wrenched shoulder, scalp gash"
+            ],
+            "injury": "A shoulder wrenched out and put back roughly, and a gash along her scalp (minor, about 2 weeks; that arm is stiff and weak)."
+          },
+          "12": {
+            "text": "A small cut from a poisoned blade that is festering, with fever coming (serious, about 3 weeks, worse if untreated; a Medicine check or magic stops the fever).",
+            "conditions": [
+              "Wound: festering poisoned cut"
+            ],
+            "injury": "A small cut from a poisoned blade that is festering, with fever coming (serious, about 3 weeks, worse if untreated; a Medicine check or magic stops the fever)."
+          }
         }
       },
       {
