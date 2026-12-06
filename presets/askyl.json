@@ -457,7 +457,7 @@
       "Spellbook"
     ],
     "ask": [
-      "Your one job from it: choose his magic's scent (a school and scent that fit who he was and his aim, plus one note under it she can't name) and record it with dm_truth, key \"Raid: his scent\". Then run the Scene Check and narrate her waking exactly as \"Raid: how she's held\" says: a harsh roll is harsh, a soft one soft. The raiders roll sets who and where; the held roll sets how. Fit the room to the place."
+      "Your one job from it: choose his magic's scent (a school and scent that fit who he was and his aim, plus one note under it she can't name) and record it with dm_truth, key \"Raid: his scent\". Then run the Scene Check and narrate her waking exactly as \"Raid: how she's held\" says: a harsh roll is harsh, a soft one soft. The raiders roll sets who and where; the held roll sets how. Fit the room to the place. Her captors know what they saw: a guard with two blades and glowing markings who fought them (\"Raid: what she did in the fight\"). Greet that, not her craft. Unless the raiders' entry says they came for a smith, nobody knows she made anything until play shows them."
     ],
     "tables": [
       {
@@ -775,7 +775,7 @@
             ]
           },
           "15": {
-            "text": "DUERGAR OF GRACKLSTUGH, hired muscle. Why: they were paid for the raid partly in loot, and she was loot. Want: to haul her home as a smith-slave; their caravan leaves within days. Talkers: no, not to drow. Door out: a duergar forgemaster respects craft: out-smith him and he'll argue for her price, or the caravan road offers its own chances.",
+            "text": "DUERGAR OF GRACKLSTUGH, hired muscle. Why: they were paid for the raid partly in loot, and she was loot. Want: to haul her home: a drow war-mage who cut down duergar fetches a fine price in Gracklstugh's fighting pits. Their caravan leaves within days. Talkers: no, not to drow. Door out: duergar respect strength and a hard bargain; the caravan road offers its own chances.",
             "site": "a duergar trading hall at the Bazaar's edge",
             "location": "A duergar trading hall at the Bazaar's edge",
             "danger": 4,
@@ -1001,7 +1001,7 @@
             }
           },
           "8": {
-            "text": "PUT TO WORK: an ankle chain and an armed watcher; she works their forge or their ledgers, and eats if the work is good.",
+            "text": "PUT TO WORK: an ankle chain and an armed watcher; she hauls, scrubs and carries with the menials, and eats if the work is done.",
             "location": "Chained to a workbench in {site}",
             "rescue": {
               "text": "HELD BY RESCUERS, WATCHED: free to move within the hideout, never alone; her gear held back for now.",
@@ -1046,6 +1046,18 @@
               "location": "Free to leave {site}"
             }
           }
+        }
+      },
+      {
+        "key": "Raid: what she did in the fight",
+        "die": 6,
+        "rows": {
+          "1": "Put down fast. A sleep-dart or a net before she reached anyone; they think her more frightening on paper than in a fight.",
+          "2": "Wounded three before she fell. None died; one still limps, and talks about it.",
+          "3": "Killed one of them, a soldier with friends among her guards.",
+          "4": "Killed two, one of them an officer. Someone in charge wants her to pay for it.",
+          "5": "Turned a spell back on its caster and killed their mage. They saw her markings blaze, and they're afraid of her magic.",
+          "6": "Held a stairway alone until a sleep-spell took her. Several dead; her guards are frightened of her, and some want her dead."
         }
       },
       {
