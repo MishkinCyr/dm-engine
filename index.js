@@ -67,6 +67,8 @@ function makeCustom(v) {
 
 // ---------------------------------------------------------------- state basics
 
+const isBook = (sp) => !sp.cls || sp.cls === 'Wizard';
+
 function blankState() {
     return {
         v: 2,
@@ -76,7 +78,7 @@ function blankState() {
         res: {},          // key -> { label, cur, max, reset: 'short'|'long'|'none' }
         items: [],        // { name, qty, where, note }
         coin: { pp: 0, gp: 0, sp: 0, cp: 0 },
-        spells: { cantrips: [], book: [], prepared: [], innate: [], prepMax: 0, custom: {} },
+        spells: { cantrips: [], book: [], prepared: [], innate: [], prepMax: 0, cls: 'Wizard', custom: {} },
         notes: { pursuits: [], debts: [], injuries: [] },
         people: {},       // name -> { attitude, bond, wants, notes, lastSeen, present, companion, hp, hpMax, mood, position }
         fronts: [],       // { id, name, clock, max, status, region, scale, threat, publicFace, truth, stages, nextMove, hooks, branches, ending, born, seed }
@@ -205,9 +207,11 @@ function buildWorldText() {
         if (sp.cantrips.length) { L.push('Cantrips:'); for (const n of sp.cantrips) L.push(`- ${spellLine(n)}`); }
         if (sp.innate.length) { L.push('Innate (their uses are under Uses):'); for (const n of sp.innate) L.push(`- ${spellLine(n)}`); }
         if (sp.book.length) {
-            L.push('Spellbook ([P] = prepared today, full rules; rituals can be cast from the book unprepared, full rules; others listed briefly until prepared):');
+            L.push(isBook(sp)
+                ? 'Spellbook ([P] = prepared today, full rules; rituals can be cast from the book unprepared, full rules; others listed briefly until prepared):'
+                : `${sp.cls} spells ${S.pc.name} can prepare ([P] = prepared today, full rules; the rest listed briefly until prepared; rituals only if prepared):`);
             const sorted = [...sp.book].sort((a, b) => (findSpell(a)?.l ?? 9) - (findSpell(b)?.l ?? 9));
-            for (const n of sorted) { const p = sp.prepared.includes(n); L.push(`- ${p ? '[P] ' : ''}${spellLine(n, !p && !findSpell(n)?.rit)}`); }
+            for (const n of sorted) { const p = sp.prepared.includes(n); L.push(`- ${p ? '[P] ' : ''}${spellLine(n, !p && !(isBook(sp) && findSpell(n)?.rit))}`); }
         }
     }
     L.push('');
@@ -689,7 +693,7 @@ const TOOLS = [
             const isCantrip = info ? info.l === 0 : a.level === 0;
             const list = a.action === 'learn' || a.action === 'forget' ? (isCantrip ? sp.cantrips : sp.book) : sp.prepared;
             const has = list.findIndex((x) => norm(x) === norm(name));
-            if (a.action === 'prepare' && !sp.book.some((x) => norm(x) === norm(name))) throw new Error(`${name} is not in the spellbook. Spellbook: ${sp.book.join(', ')}`);
+            if (a.action === 'prepare' && !sp.book.some((x) => norm(x) === norm(name))) throw new Error(`${name} is not among the spells ${S.pc.name} can prepare: ${sp.book.join(', ')}`);
             if (a.action === 'learn' || a.action === 'prepare') { if (has < 0) list.push(name); } else if (has >= 0) list.splice(has, 1);
             if (a.action === 'forget') { const p = sp.prepared.findIndex((x) => norm(x) === norm(name)); if (p >= 0) sp.prepared.splice(p, 1); }
             ledger(`Spell ${a.action}: ${name}${a.reason ? ` (${a.reason})` : ''}`);
@@ -1017,7 +1021,7 @@ async function showSpells() {
     const byLevel = (list) => [...list].sort((a, b) => (findSpell(a)?.l ?? 9) - (findSpell(b)?.l ?? 9) || a.localeCompare(b));
     h += `<h3>Prepared (${sp.prepared.length}${sp.prepMax ? '/' + sp.prepMax : ''})</h3>${byLevel(sp.prepared).map(spellDetails).join('') || '<p class="dme-muted">none</p>'}`;
     const rest = sp.book.filter((n) => !sp.prepared.includes(n));
-    if (rest.length) h += `<h3>Rest of the spellbook</h3>${byLevel(rest).map(spellDetails).join('')}`;
+    if (rest.length) h += `<h3>${isBook(sp) ? 'Rest of the spellbook' : 'Can prepare'}</h3>${byLevel(rest).map(spellDetails).join('')}`;
     if (sp.cantrips.length) h += `<h3>Cantrips</h3>${sp.cantrips.map(spellDetails).join('')}`;
     if (sp.innate.length) h += `<h3>Innate</h3>${sp.innate.map(spellDetails).join('')}`;
     const r = await popup(h, { customButtons: [{ text: '📚 Manage spells', result: 1001 }, { text: '✏️ Edit uses', result: 1002 }] });
@@ -1043,7 +1047,7 @@ async function manageSpells(draftIn = null, filters = null) {
     const c = ctx();
     const sp = S.spells;
     const draft = draftIn || { cantrips: [...sp.cantrips], book: [...sp.book], prepared: [...sp.prepared], innate: [...sp.innate], prepMax: sp.prepMax || 0 };
-    const flt = filters || { q: '', lvl: '', cls: 'Wizard', mine: (sp.book.length + sp.cantrips.length + sp.innate.length) > 0 };
+    const flt = filters || { q: '', lvl: '', cls: sp.cls || 'Wizard', mine: (sp.book.length + sp.cantrips.length + sp.innate.length) > 0 };
     const all = () => {
         const m = new Map(LIB);
         for (const [k, v] of Object.entries(sp.custom)) m.set(k, v);
@@ -1061,7 +1065,7 @@ async function manageSpells(draftIn = null, filters = null) {
         </div>
         <label class="dme-toggle"><input type="checkbox" id="dme_sp_mine" ${flt.mine ? 'checked' : ''}> <b>Only spells ${esc(S.pc.name)} knows</b> <span class="dme-muted">(untick to browse the library and learn new ones)</span></label>
         <div class="dme-row">${field('Max prepared (0 = no limit)', 'prepMax', draft.prepMax, 'number')}<span class="dme-muted" id="dme_sp_count"></span></div>
-        <p class="dme-muted">Known = in the spellbook (for cantrips: known). Prepared needs Known. Innate = cast without slots. ✏️ edits a spell's rules: on a library spell it makes your own house-ruled version, which the DM uses instead.</p>
+        <p class="dme-muted">Known = in the spellbook, or on the class list she can prepare from (for cantrips: known). Prepared needs Known. Innate = cast without slots. ✏️ edits a spell's rules: on a library spell it makes your own house-ruled version, which the DM uses instead.</p>
         <div id="dme_sp_list" class="dme-splist"></div></div>`;
     const result = await c.callGenericPopup(html, c.POPUP_TYPE.CONFIRM, '', {
         okButton: 'Save', cancelButton: 'Cancel', wide: true, large: true, allowVerticalScrolling: true, leftAlign: true,
