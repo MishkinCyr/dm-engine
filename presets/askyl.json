@@ -33,6 +33,12 @@
       "max": 3,
       "reset": "long"
     },
+    "Superiority Dice": {
+      "label": "Superiority Dice",
+      "cur": 2,
+      "max": 2,
+      "reset": "short"
+    },
     "Counterspell/Dispel": {
       "label": "Counterspell/Dispel",
       "cur": 3,
