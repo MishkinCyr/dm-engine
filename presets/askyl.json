@@ -90,7 +90,7 @@
       "note": "under her collar; hidden from divination and scrying"
     },
     {
-      "name": "Tower clothes",
+      "name": "Lair clothes",
       "qty": 1,
       "where": "worn",
       "note": "black halter with silver clasp, crossed belts with empty sheaths, bracers, silver earrings"
@@ -181,7 +181,15 @@
     "cp": 0
   },
   "spells": {
-    "cantrips": [],
+    "cantrips": [
+      "Mold Earth",
+      "Shape Water",
+      "Prestidigitation",
+      "Mending",
+      "Guidance",
+      "Dancing Lights",
+      "Minor Illusion"
+    ],
     "book": [],
     "prepared": [],
     "innate": [
@@ -218,6 +226,34 @@
         "conc": false,
         "rit": false,
         "desc": "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): choose a creature, object, or magical effect. Each spell of 3rd level or lower on it ends automatically. For each spell of 4th level or higher, roll d20 + 8 vs DC 10 + that spell's level; on a success it ends. She stores the level of every spell that ends in the reservoir.",
+        "hi": "",
+        "custom": true
+      },
+      "mold earth": {
+        "n": "Mold Earth",
+        "l": 0,
+        "s": "Transmutation",
+        "t": "Action",
+        "r": "30 feet",
+        "c": "S",
+        "d": "Instantaneous or 1 hour",
+        "conc": false,
+        "rit": false,
+        "desc": "Shapes a 5-foot cube of loose earth: dig it out and set it down up to 5 feet away; make or remove Difficult Terrain; or draw shapes or colours in it for 1 hour. Up to two lasting effects at once. Seals caches without tool marks.",
+        "hi": "",
+        "custom": true
+      },
+      "shape water": {
+        "n": "Shape Water",
+        "l": 0,
+        "s": "Transmutation",
+        "t": "Action",
+        "r": "30 feet",
+        "c": "S",
+        "d": "Instantaneous or 1 hour",
+        "conc": false,
+        "rit": false,
+        "desc": "Works a 5-foot cube of water: move or flow it up to 5 feet (no force to cause damage); shape it into simple animated forms for 1 hour; change its colour or clarity for 1 hour; or freeze it for 1 hour if no creature is in it. Up to two lasting effects. Quenches a blade, ices a lock or hinge, jams a door with a frozen wedge.",
         "hi": "",
         "custom": true
       }
@@ -279,7 +315,7 @@
       "Bag of Holding"
     ],
     "ask": [
-      "Your one job from it: choose his magic's scent (a school and scent that fit who he was and his aim, plus one note under it she can't name) and record it with dm_truth, key \"Raid: his scent\". Then run the Scene Check and narrate her waking exactly as \"Raid: how she's held\" says: a harsh roll is harsh, a soft one soft. The raiders roll sets who and where; the held roll sets how. Fit the room to the place. Her captors know what they saw: a guard with two blades and glowing markings who fought them (\"Raid: what she did in the fight\"). Greet that, not her craft. Unless the raiders' entry says they came for a smith, nobody knows she made anything until play shows them. Her wound is real: tend it, feel it, let it limit her."
+      "Your one job from it: choose his magic's scent (a school and scent that fit who he was and his aim, plus one note under it she can't name) and record it with dm_truth, key \"Raid: his scent\". Then run the Scene Check and narrate her waking exactly as \"Raid: how she's held\" says: a harsh roll is harsh, a soft one soft. The raiders roll sets who and where; the held roll sets how. Fit the room to the place. Her captors know what they saw: a scout with two blades and glowing markings who hunted them through the tunnels (\"Raid: what she did in the fight\"). Greet that, not her craft. Unless the raiders' entry says they came for a smith, nobody knows she made anything until play shows them. Her wound is real: tend it, feel it, let it limit her."
     ],
     "tables": [
       {
@@ -319,7 +355,7 @@
             ]
           },
           "3": {
-            "text": "MELEE-MAGTHERE'S MASTERS, the fighters' academy. Why: the tower's guard cut down three of their best graduates hired for the raid; they came to see who. Want: to learn how anyone moves that fast with steel, then decide whether she's a weapon or an insult. Talkers: yes, soldiers boast. Door out: a master-at-arms will trade her freedom for a winning bout in the yard before witnesses, or for a blade he can't make himself.",
+            "text": "MELEE-MAGTHERE'S MASTERS, the fighters' academy. Why: the lair's scout killed three of their best graduates hired for the raid; they came to see who. Want: to learn how anyone moves that fast with steel, then decide whether she's a weapon or an insult. Talkers: yes, soldiers boast. Door out: a master-at-arms will trade her freedom for a winning bout in the yard before witnesses, or for a blade he can't make himself.",
             "site": "Melee-Magthere, Tier Breche",
             "location": "Melee-Magthere, Tier Breche",
             "danger": 3,
@@ -447,9 +483,9 @@
             ]
           },
           "11": {
-            "text": "A RIVAL MAGE, alone: Master Ilphrin Vaelzaer. Why: a feud of decades; he wanted the master's work and found its best result. Want: to learn what the experiment did; he believes it works best with her consent. Talkers: no. Door out: research for freedom, by contract. His tower is the opposite of the old one, and that may be its own trap.",
-            "site": "Ilphrin Vaelzaer's tower",
-            "location": "Ilphrin Vaelzaer's tower",
+            "text": "A RIVAL MAGE, alone: Master Ilphrin Vaelzaer. Why: a feud of decades; he wanted the master's work and found its best result. Want: to learn what the experiment did; he believes it works best with her consent. Talkers: no. Door out: research for freedom, by contract. His lair is the opposite of the old one, and that may be its own trap.",
+            "site": "Ilphrin Vaelzaer's lair",
+            "location": "Ilphrin Vaelzaer's lair",
             "danger": 2,
             "gear": [
               {
@@ -577,7 +613,7 @@
             ]
           },
           "19": {
-            "text": "HOUSE HUNZRIN'S SMUGGLERS, a minor farming house with long fingers. Why: hired to carry loot out of the tower; she was the best loot. Want: ransom: they'll sell her to whoever pays, and they've sent word to several houses. Talkers: yes, they gossip. Door out: they'll sell to anyone, including her, if she can pay or promise.",
+            "text": "HOUSE HUNZRIN'S SMUGGLERS, a minor farming house with long fingers. Why: hired to carry loot out of the lair; she was the best loot. Want: ransom: they'll sell her to whoever pays, and they've sent word to several houses. Talkers: yes, they gossip. Door out: they'll sell to anyone, including her, if she can pay or promise.",
             "site": "a mushroom-farm storehouse in Donigarten",
             "location": "A mushroom-farm storehouse in Donigarten",
             "danger": 3,
@@ -754,12 +790,12 @@
         "key": "Raid: what she did in the fight",
         "die": 6,
         "rows": {
-          "1": "Put down fast. A sleep-dart or a net before she reached anyone; they think her more frightening on paper than in a fight.",
-          "2": "Wounded three before she fell. None died; one still limps, and talks about it.",
-          "3": "Killed one of them, a soldier with friends among her guards.",
-          "4": "Killed two, one of them an officer. Someone in charge wants her to pay for it.",
-          "5": "Turned a spell back on its caster and killed their mage. They saw her markings blaze, and they're afraid of her magic.",
-          "6": "Held a stairway alone until a sleep-spell took her. Several dead; her guards are frightened of her, and some want her dead."
+          "1": "Killed two of their scouts in the outer tunnels before a net and a sleep-dart took her. Their friends are among her guards.",
+          "2": "Picked off four of them in the dark over hours, with traps and blades; they never saw her until the end. They're frightened of her, and angry.",
+          "3": "Killed an officer and his guards at a choke point. Someone in charge wants her to pay for it.",
+          "4": "Turned a spell back on its caster and killed their mage, then two more. They saw her markings blaze, and they fear her magic.",
+          "5": "Bled them the whole way in: traps, ambushes, a collapsed passage. Nearly a third of the raiding force is dead, and everyone holding her lost someone.",
+          "6": "Held the lair's last gate alone until a sleep-spell took her. A pile of their dead behind her; her guards are terrified of her, and some want her dead."
         }
       },
       {
@@ -816,11 +852,11 @@
             "injury": "Cracked ribs from a hammer blow (minor, about 2 weeks; every deep breath catches)."
           },
           "8": {
-            "text": "A sprained ankle and deep bruising from a fall down the tower stairs (minor, about 10 days; sprinting and climbing hurt).",
+            "text": "A sprained ankle and deep bruising from a fall down the lair stairs (minor, about 10 days; sprinting and climbing hurt).",
             "conditions": [
               "Wound: sprained ankle"
             ],
-            "injury": "A sprained ankle and deep bruising from a fall down the tower stairs (minor, about 10 days; sprinting and climbing hurt)."
+            "injury": "A sprained ankle and deep bruising from a fall down the lair stairs (minor, about 10 days; sprinting and climbing hurt)."
           },
           "9": {
             "text": "A spear thrust through the left shoulder (serious, about 5 weeks; she can't raise that arm above her head).",
