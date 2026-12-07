@@ -33,18 +33,6 @@
       "max": 3,
       "reset": "long"
     },
-    "1st-level slots": {
-      "label": "1st-level slots",
-      "cur": 2,
-      "max": 4,
-      "reset": "long"
-    },
-    "2nd-level slots": {
-      "label": "2nd-level slots",
-      "cur": 1,
-      "max": 2,
-      "reset": "long"
-    },
     "Counterspell/Dispel": {
       "label": "Counterspell/Dispel",
       "cur": 3,
@@ -141,7 +129,7 @@
       "name": "Calligrapher's inks, quills, spell-ink",
       "qty": 1,
       "where": "Bag of Holding",
-      "note": "for scrolls and fine lettering"
+      "note": "fine lettering; trade goods"
     },
     {
       "name": "Powdered diamond (200 gp)",
@@ -193,55 +181,9 @@
     "cp": 0
   },
   "spells": {
-    "cantrips": [
-      "Guidance",
-      "Thaumaturgy",
-      "Toll the Dead",
-      "Mending"
-    ],
-    "book": [
-      "Bane",
-      "Bless",
-      "Command",
-      "Create or Destroy Water",
-      "Cure Wounds",
-      "Detect Evil and Good",
-      "Detect Magic",
-      "Detect Poison and Disease",
-      "Guiding Bolt",
-      "Healing Word",
-      "Inflict Wounds",
-      "Protection from Evil and Good",
-      "Purify Food and Drink",
-      "Sanctuary",
-      "Shield of Faith",
-      "Aid",
-      "Augury",
-      "Blindness/Deafness",
-      "Calm Emotions",
-      "Continual Flame",
-      "Enhance Ability",
-      "Find Traps",
-      "Gentle Repose",
-      "Hold Person",
-      "Lesser Restoration",
-      "Locate Object",
-      "Prayer of Healing",
-      "Protection from Poison",
-      "Silence",
-      "Spiritual Weapon",
-      "Warding Bond",
-      "Zone of Truth"
-    ],
-    "prepared": [
-      "Command",
-      "Inflict Wounds",
-      "Guiding Bolt",
-      "Healing Word",
-      "Hold Person",
-      "Silence",
-      "Spiritual Weapon"
-    ],
+    "cantrips": [],
+    "book": [],
+    "prepared": [],
     "innate": [
       "Counterspell",
       "Dispel Magic",
@@ -249,7 +191,7 @@
       "Darkness",
       "Levitate"
     ],
-    "prepMax": 7,
+    "prepMax": 0,
     "custom": {
       "counterspell": {
         "n": "Counterspell",
@@ -278,23 +220,9 @@
         "desc": "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): choose a creature, object, or magical effect. Each spell of 3rd level or lower on it ends automatically. For each spell of 4th level or higher, roll d20 + 8 vs DC 10 + that spell's level; on a success it ends. She stores the level of every spell that ends in the reservoir.",
         "hi": "",
         "custom": true
-      },
-      "toll the dead": {
-        "n": "Toll the Dead",
-        "l": 0,
-        "s": "Necromancy",
-        "t": "Action",
-        "r": "60 feet",
-        "c": "V, S",
-        "d": "Instantaneous",
-        "conc": false,
-        "rit": false,
-        "desc": "One creature she can see makes a Wisdom saving throw or takes 2d8 Necrotic damage (at her level), or 2d12 if it is missing any Hit Points. A low bell tolls that only it hears.",
-        "hi": "",
-        "custom": true
       }
     },
-    "cls": "Cleric"
+    "cls": "Wizard"
   },
   "notes": {
     "pursuits": [
