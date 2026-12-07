@@ -11,6 +11,8 @@ Game state, DM tools, paper-sheet popups, and a world that moves on its own, for
 - **🌅 New day**: the engine rolls the world's dice (Chaos, World Front tick, Town Event, World Knocks). World Fronts start empty and grow from random seeds, written by the AI, until five are active.
 - **🔁 Sync**: the AI compares the recent story with the sheet and proposes fixes for you to approve.
 
+- **Maneuvers:** a Battle Master-style maneuver library (in our own words), a picker with your own maneuvers and house-ruled texts, and the rules fed to the DM like spells. Superiority dice are a use.
+
 ## Install
 Extensions → Install extension → `https://github.com/MishkinCyr/dm-engine` → Install.
 Requires Chat Completion with **Enable function calling** on (AI Response Configuration).

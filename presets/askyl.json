@@ -1007,5 +1007,15 @@
         }
       }
     ]
+  },
+  "maneuvers": {
+    "known": [
+      "Riposte",
+      "Feinting Attack"
+    ],
+    "die": "d8",
+    "dc": 18,
+    "maxKnown": 2,
+    "custom": {}
   }
 }

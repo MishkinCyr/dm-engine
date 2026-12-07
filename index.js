@@ -69,6 +69,31 @@ function makeCustom(v) {
 
 const isBook = (sp) => !sp.cls || sp.cls === 'Wizard';
 
+// Battle Master-style maneuvers (2024 list), in our own words. One superiority die per maneuver, at most one per attack, unless the text says otherwise.
+const MANEUVERS = {
+    'Ambush': 'When she makes a Stealth check or rolls Initiative, spend a die and add it to the roll (not while Incapacitated).',
+    'Bait and Switch': 'On her turn, spend a die and 5 ft of movement to swap places with a willing creature within 5 ft (no opportunity attacks). One of them adds the die to AC until the start of her next turn.',
+    "Commander's Strike": 'When she takes the Attack action, give up one attack and use a bonus action: an ally who can see or hear her uses its reaction to make one weapon attack, adding the die to the damage.',
+    'Commanding Presence': 'When she makes an Intimidation, Performance or Persuasion check, spend a die and add it to the roll.',
+    'Disarming Attack': 'On a hit, add the die to the damage; the target makes a Strength save or drops one item it holds.',
+    'Distracting Strike': 'On a hit, add the die to the damage; the next attack against the target by someone other than her, before her next turn, has advantage.',
+    'Evasive Footwork': 'When she moves, spend a die: until she stops moving, she adds the die to her AC.',
+    'Feinting Attack': 'Bonus action, feint at a creature within 5 ft: advantage on her next attack against it this turn; if it hits, add the die to the damage.',
+    'Goading Attack': 'On a hit, add the die to the damage; the target makes a Wisdom save or has disadvantage on attacks against anyone but her until the end of her next turn.',
+    'Lunging Attack': 'As a bonus action, spend a die and Dash; if she then moves at least 5 ft in a straight line and hits with a melee attack this turn, add the die to the damage.',
+    'Maneuvering Attack': 'On a hit, add the die to the damage; an ally who can see or hear her uses its reaction to move up to half its speed without provoking from the target.',
+    'Menacing Attack': 'On a hit, add the die to the damage; the target makes a Wisdom save or is Frightened of her until the end of her next turn.',
+    'Parry': 'When a creature damages her with a melee attack, reaction: reduce the damage by the die + her Dexterity modifier.',
+    'Precision Attack': 'When she misses with an attack roll, spend a die and add it to the roll, possibly turning the miss into a hit.',
+    'Pushing Attack': 'On a hit, add the die to the damage; a Large or smaller target makes a Strength save or is pushed up to 15 ft away.',
+    'Rally': 'Bonus action: an ally who can see or hear her gains temporary HP equal to the die + half her level.',
+    'Riposte': 'When a creature misses her with a melee attack, reaction: make one melee attack against it; if it hits, add the die to the damage.',
+    'Sweeping Attack': 'On a melee hit, spend a die: another creature within 5 ft of the first, and in her reach, takes damage equal to the die if her original roll would hit it.',
+    'Tactical Assessment': 'When she makes a History, Insight or Investigation check, spend a die and add it to the roll.',
+    'Trip Attack': 'On a hit, add the die to the damage; a Large or smaller target makes a Strength save or falls Prone.',
+};
+const maneuverText = (n) => S?.maneuvers?.custom?.[n] || MANEUVERS[n] || '';
+
 function blankState() {
     return {
         v: 2,
@@ -79,6 +104,7 @@ function blankState() {
         items: [],        // { name, qty, where, note }
         coin: { pp: 0, gp: 0, sp: 0, cp: 0 },
         spells: { cantrips: [], book: [], prepared: [], innate: [], prepMax: 0, cls: 'Wizard', custom: {} },
+        maneuvers: { known: [], die: 'd8', dc: 0, maxKnown: 0, custom: {} },
         notes: { pursuits: [], debts: [], injuries: [] },
         people: {},       // name -> { attitude, bond, wants, notes, lastSeen, present, companion, hp, hpMax, mood, position }
         fronts: [],       // { id, name, clock, max, status, region, scale, threat, publicFace, truth, stages, nextMove, hooks, branches, ending, born, seed }
@@ -95,7 +121,7 @@ function blankState() {
 function hydrate(obj) {
     const base = blankState();
     const s = { ...base, ...obj };
-    for (const k of ['meta', 'scene', 'pc', 'coin', 'spells', 'notes', 'recent']) s[k] = { ...base[k], ...(obj[k] || {}) };
+    for (const k of ['meta', 'scene', 'pc', 'coin', 'spells', 'maneuvers', 'notes', 'recent']) s[k] = { ...base[k], ...(obj[k] || {}) };
     s.pc.deathSaves = { s: 0, f: 0, ...(s.pc.deathSaves || {}) };
     s.pc.conditions = Array.isArray(s.pc.conditions) ? s.pc.conditions : [];
     const res = {};
@@ -117,6 +143,8 @@ function hydrate(obj) {
     if (custom['dispel magic']?.desc?.includes('For each spell on it, roll d20')) custom['dispel magic'].desc = "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): choose a creature, object, or magical effect. Each spell of 3rd level or lower on it ends automatically. For each spell of 4th level or higher, roll d20 + 9 vs DC 10 + that spell's level; on a success it ends. She stores the level of every spell that ends in the reservoir.";
     for (const k of ['cantrips', 'book', 'prepared', 'innate']) sp[k] = [...new Set((Array.isArray(sp[k]) ? sp[k] : []).map((n) => canonicalSpellName(n, custom)))];
     for (const n of [...sp.book]) { const f = findSpell(n, custom); if (f && f.l === 0) { sp.book.splice(sp.book.indexOf(n), 1); if (!sp.cantrips.includes(n)) sp.cantrips.push(n); } }
+    s.maneuvers.known = Array.isArray(s.maneuvers.known) ? s.maneuvers.known : [];
+    s.maneuvers.custom = s.maneuvers.custom || {};
     s.people = s.people || {};
     s.fronts = (s.fronts || []).map((f, i) => ({ id: f.id ?? i + 1, clock: 0, max: 8, status: 'active', ...f }));
     s.meta.nextFrontId = Math.max(s.meta.nextFrontId || 1, ...s.fronts.map((f) => Number(f.id) + 1));
@@ -213,6 +241,12 @@ function buildWorldText() {
             const sorted = [...sp.book].sort((a, b) => (findSpell(a)?.l ?? 9) - (findSpell(b)?.l ?? 9));
             for (const n of sorted) { const p = sp.prepared.includes(n); L.push(`- ${p ? '[P] ' : ''}${spellLine(n, !p && !(isBook(sp) && findSpell(n)?.rit))}`); }
         }
+    }
+    const mv = S.maneuvers;
+    if (mv.known.length) {
+        L.push('');
+        L.push(`MANEUVERS (spend Superiority Dice from Uses; die ${mv.die}${mv.dc ? `; save DC ${mv.dc}` : ''}; one die per maneuver, at most one per attack). These texts are the rules:`);
+        for (const n of mv.known) L.push(`- ${n}: ${maneuverText(n)}`);
     }
     L.push('');
     const people = Object.entries(S.people);
@@ -1024,9 +1058,12 @@ async function showSpells() {
     if (rest.length) h += `<h3>${isBook(sp) ? 'Rest of the spellbook' : 'Can prepare'}</h3>${byLevel(rest).map(spellDetails).join('')}`;
     if (sp.cantrips.length) h += `<h3>Cantrips</h3>${sp.cantrips.map(spellDetails).join('')}`;
     if (sp.innate.length) h += `<h3>Innate</h3>${sp.innate.map(spellDetails).join('')}`;
-    const r = await popup(h, { customButtons: [{ text: '📚 Manage spells', result: 1001 }, { text: '✏️ Edit uses', result: 1002 }] });
+    const mv = S.maneuvers;
+    if (mv.known.length || mv.maxKnown) h += `<h3>Maneuvers (${mv.known.length}${mv.maxKnown ? '/' + mv.maxKnown : ''}) · ${esc(mv.die)}${mv.dc ? ` · DC ${mv.dc}` : ''}</h3>${mv.known.map((n) => `<details class="dme-spell"><summary><b>${esc(n)}</b></summary><p>${esc(maneuverText(n))}</p></details>`).join('') || '<p class="dme-muted">none</p>'}`;
+    const r = await popup(h, { customButtons: [{ text: '📚 Manage spells', result: 1001 }, { text: '⚔️ Maneuvers', result: 1003 }, { text: '✏️ Edit uses', result: 1002 }] });
     if (r === 1001) await manageSpells();
     if (r === 1002) await editUses();
+    if (r === 1003) await manageManeuvers();
 }
 
 async function editUses() {
@@ -1039,6 +1076,29 @@ async function editUses() {
     for (const [k, r] of Object.entries(next)) { const o = S.res[k]; if (!o) sum.push(`+${r.label}`); else if (o.cur !== r.cur || o.max !== r.max || o.reset !== r.reset) sum.push(`${r.label} ${r.cur}/${r.max}`); }
     for (const [k, o] of Object.entries(S.res)) if (!next[k]) sum.push(`-${o.label}`);
     S.res = next;
+    await commitEdit(sum);
+}
+
+async function manageManeuvers() {
+    const mv = S.maneuvers;
+    const names = [...new Set([...Object.keys(MANEUVERS), ...Object.keys(mv.custom)])].sort();
+    let h = `<h3>Maneuvers</h3><p class="dme-muted">Tick what ${esc(S.pc.name)} knows. Superiority dice themselves are a use (✏️ Edit uses), so rests restore them.</p>`;
+    h += `<div class="dme-row">${field('Die', 'die', mv.die)}${field('Save DC', 'dc', mv.dc, 'number')}${field('Max known (0 = no limit)', 'maxKnown', mv.maxKnown, 'number')}</div>`;
+    h += names.map((n, i) => `<label class="dme-field dme-check"><input type="checkbox" data-f="m_${i}" ${mv.known.includes(n) ? 'checked' : ''}><span><b>${esc(n)}</b>${mv.custom[n] ? ' (your own)' : ''}: <span class="dme-muted">${esc(maneuverText(n))}</span></span></label>`).join('');
+    h += '<h3>Your own maneuvers or house-ruled texts</h3><p class="dme-muted">Same name as a library maneuver = your version replaces its text.</p>';
+    h += editTable('custom', [{ k: 'n', label: 'Name' }, { k: 'd', label: 'Rules' }], Object.entries(mv.custom).map(([n, d]) => ({ n, d })), '+ Add maneuver');
+    const out = await formPopup(h);
+    if (!out) return;
+    const f = out.fields; const sum = [];
+    const custom = {};
+    for (const r of out.tables.custom) if (String(r.n).trim() && String(r.d).trim()) custom[r.n.trim()] = r.d.trim();
+    const known = names.filter((n, i) => f[`m_${i}`] && (MANEUVERS[n] || custom[n]));
+    for (const n of Object.keys(custom)) if (!names.includes(n)) known.push(n);
+    if (known.join('|') !== mv.known.join('|')) sum.push(`maneuvers: ${known.join(', ') || 'none'}`);
+    if (JSON.stringify(custom) !== JSON.stringify(mv.custom)) sum.push('maneuver texts edited');
+    for (const k of ['die', 'dc', 'maxKnown']) { const v = k === 'die' ? String(f[k] || 'd8').trim() : Number(f[k]) || 0; if (v !== mv[k]) { sum.push(`${k} ${mv[k]}→${v}`); mv[k] = v; } }
+    mv.known = known; mv.custom = custom;
+    if (mv.maxKnown && known.length > mv.maxKnown) toast(`${known.length} maneuvers known; the max is ${mv.maxKnown}.`, 'warning');
     await commitEdit(sum);
 }
 
@@ -1551,7 +1611,7 @@ async function showSetup() {
 async function openHub() {
     const c = ctx();
     const buttons = [
-        ['📜 Sheet', showSheet], ['✨ Spells & uses', showSpells], ['👥 People', showPeople], ['🌍 World', showWorld],
+        ['📜 Sheet', showSheet], ['✨ Spells, maneuvers & uses', showSpells], ['👥 People', showPeople], ['🌍 World', showWorld],
         ['🛏️ Rest', doRest], ['🌅 New day', doNewDay], ['🔁 Sync', doSync], ['🔒 Truths', showTruths], ['⚙️ Setup', showSetup],
         ['🔄 Reload chat', reloadChat],
     ];
