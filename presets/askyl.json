@@ -35,8 +35,8 @@
     },
     "Superiority Dice": {
       "label": "Superiority Dice",
-      "cur": 2,
-      "max": 2,
+      "cur": 3,
+      "max": 3,
       "reset": "short"
     },
     "Counterspell/Dispel": {
@@ -1011,11 +1011,12 @@
   "maneuvers": {
     "known": [
       "Riposte",
-      "Feinting Attack"
+      "Feinting Attack",
+      "Parry"
     ],
     "die": "d8",
     "dc": 18,
-    "maxKnown": 2,
+    "maxKnown": 3,
     "custom": {}
   }
 }
