@@ -321,7 +321,7 @@
       "Bag of Holding"
     ],
     "ask": [
-      "Your one job from it: choose his magic's scent (a school and scent that fit who he was and his aim, plus one note under it she can't name) and record it with dm_truth, key \"Raid: his scent\". Then run the Scene Check and narrate her waking exactly as \"Raid: how she's held\" says: a harsh roll is harsh, a soft one soft. The raiders roll sets who and where; the held roll sets how. Fit the room to the place. Her captors know what they saw: a scout with two blades and glowing markings who hunted them through the tunnels (\"Raid: what she did in the fight\"). Greet that, not her craft. Unless the raiders' entry says they came for a smith, nobody knows she made anything until play shows them. Her wound is real: tend it, feel it, let it limit her."
+      "Your one job from it: choose his magic's scent (a school and scent that fit who he was and his aim, plus one note under it she can't name) and record it with dm_truth, key \"Raid: his scent\". Then run the Scene Check and narrate her waking exactly as \"Raid: how she's held\" says: a harsh roll is harsh, a soft one soft. The raiders roll sets who and where; the held roll sets how. Fit the room to the place. Her captors know what they saw: a scout with two blades and glowing markings who hunted them through the tunnels (\"Raid: what she did in the fight\"). Greet that, not her craft. Unless the raiders' entry says they came for a smith, nobody knows she made anything until play shows them. Her wound is real: tend it, feel it, let it limit her. The geas is still active. She knows its words and her standing order (\"Geas: standing order\"): let her first waking thoughts reach for it. The vault's contents (\"Geas: the vault\") are DM-only, surfacing only in fragments."
     ],
     "tables": [
       {
@@ -928,6 +928,32 @@
           "4": "A commission. Someone paid for her, and that someone is alive and wants their property.",
           "5": "A gift. She was to be a perfect bodyguard for a matron, who died before he could deliver her.",
           "6": "A wager. He bet a rival master he could make a noble drow woman a wizard bound to a male's will: a blasphemy that would ruin them both if known."
+        }
+      },
+      {
+        "key": "Geas: standing order",
+        "die": 6,
+        "rows": {
+          "1": "\"Guard my lair. Kill whoever enters it uninvited.\" It pulls her back to the Underdark, and her captors entered uninvited.",
+          "2": "\"Let no one open my study.\" Wherever that door now stands, and whoever is trying it, she must stop them.",
+          "3": "\"If I fall, bring my notes to Sorcere, to the one who asks for them by my true name.\" She doesn't know the name; someone will.",
+          "4": "\"Keep the sprite alive and caged.\" Drizzle. Freeing her is defiance.",
+          "5": "\"If I am taken, wait for my word. Do nothing to find me.\" She can't go looking for him, or for answers about him.",
+          "6": "\"Finish the blade on the anvil.\" A commission half-made when the raid came; the client will want it, and she must finish it."
+        }
+      },
+      {
+        "key": "Geas: the vault",
+        "die": 8,
+        "rows": {
+          "1": "His true name, and where his spare body or his insurance against death lies.",
+          "2": "The formula of the Accident: how to make another like her.",
+          "3": "Proof of a ruling matron's blasphemy, which he kept as insurance.",
+          "4": "The way through a sealed gate in the deep Underdark, and the key-word that opens it.",
+          "5": "The list of everyone who bought his forbidden work, half of them great names in the city.",
+          "6": "The bargain that brought her to him: who sold her, for what, and the signed proof.",
+          "7": "The design of a weapon he never dared build, worth a war between houses.",
+          "8": "A ritual that silences a priestess's link to her goddess: heresy that would make any house a power, or burn it."
         }
       },
       {
