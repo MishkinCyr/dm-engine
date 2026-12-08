@@ -92,6 +92,14 @@ const MANEUVERS = {
     'Tactical Assessment': 'When she makes a History, Insight or Investigation check, spend a die and add it to the roll.',
     'Trip Attack': 'On a hit, add the die to the damage; a Large or smaller target makes a Strength save or falls Prone.',
 };
+const MIND_RULES = [
+    'MIND: Scars and Strain (the DM tracks them with dm_mind; they are part of the character, played with weight, never as a gimmick).',
+    '- STRAIN 0-6. +1 for a hard moment: a Scar\'s trigger met, cruelty or humiliation, helplessness, a kill or a place that echoes the past. At 3+ she is frayed: disadvantage on Wisdom saves. At 6 she BREAKS: roll d4 (1 freeze, 2 rage, 3 flee, 4 dissociate), play it as a short episode, then Strain drops to 3.',
+    '- Strain falls by 1 after a long rest in safety with no flashback, after a scene of real comfort with someone she has come to trust, or after a victory over what was done to her.',
+    '- MENDING: each Scar has a clock. +1 when she meets its trigger and comes through it, confides in someone who earned it, or makes a real free choice that breaks the old pattern. Full once: the Scar softens (its save DC drops by 4, its response eases); reset the clock. Full again: it heals into its strength.',
+    '- Magic can calm an episode (Calm Emotions, Greater Restoration) but never moves a clock. Healing is a story. Show a Scar in small things far more often than in breaks.',
+];
+const fmtScar = (x) => `${x.name} (${x.stage || 'raw'}${x.stage === 'healed' ? '' : `, mending ${x.mend || 0}/${x.mendMax || 6}`})`;
 const maneuverText = (n) => S?.maneuvers?.custom?.[n] || MANEUVERS[n] || '';
 
 function blankState() {
@@ -105,6 +113,7 @@ function blankState() {
         coin: { pp: 0, gp: 0, sp: 0, cp: 0 },
         spells: { cantrips: [], book: [], prepared: [], innate: [], prepMax: 0, cls: 'Wizard', custom: {} },
         maneuvers: { known: [], die: 'd8', dc: 0, maxKnown: 0, custom: {} },
+        mind: { strain: 0, strainMax: 6, scars: [] },
         notes: { pursuits: [], debts: [], injuries: [] },
         people: {},       // name -> { attitude, bond, wants, notes, lastSeen, present, companion, hp, hpMax, mood, position }
         fronts: [],       // { id, name, clock, max, status, region, scale, threat, publicFace, truth, stages, nextMove, hooks, branches, ending, born, seed }
@@ -121,7 +130,7 @@ function blankState() {
 function hydrate(obj) {
     const base = blankState();
     const s = { ...base, ...obj };
-    for (const k of ['meta', 'scene', 'pc', 'coin', 'spells', 'maneuvers', 'notes', 'recent']) s[k] = { ...base[k], ...(obj[k] || {}) };
+    for (const k of ['meta', 'scene', 'pc', 'coin', 'spells', 'maneuvers', 'mind', 'notes', 'recent']) s[k] = { ...base[k], ...(obj[k] || {}) };
     s.pc.deathSaves = { s: 0, f: 0, ...(s.pc.deathSaves || {}) };
     s.pc.conditions = Array.isArray(s.pc.conditions) ? s.pc.conditions : [];
     const res = {};
@@ -145,6 +154,7 @@ function hydrate(obj) {
     for (const n of [...sp.book]) { const f = findSpell(n, custom); if (f && f.l === 0) { sp.book.splice(sp.book.indexOf(n), 1); if (!sp.cantrips.includes(n)) sp.cantrips.push(n); } }
     s.maneuvers.known = Array.isArray(s.maneuvers.known) ? s.maneuvers.known : [];
     s.maneuvers.custom = s.maneuvers.custom || {};
+    s.mind.scars = Array.isArray(s.mind.scars) ? s.mind.scars : [];
     s.people = s.people || {};
     s.fronts = (s.fronts || []).map((f, i) => ({ id: f.id ?? i + 1, clock: 0, max: 8, status: 'active', ...f }));
     s.meta.nextFrontId = Math.max(s.meta.nextFrontId || 1, ...s.fronts.map((f) => Number(f.id) + 1));
@@ -242,6 +252,11 @@ function buildWorldText() {
             for (const n of sorted) { const p = sp.prepared.includes(n); L.push(`- ${p ? '[P] ' : ''}${spellLine(n, !p && !(isBook(sp) && findSpell(n)?.rit))}`); }
         }
     }
+    if (S.mind.scars.length) {
+        L.push('');
+        for (const l of MIND_RULES) L.push(l);
+        for (const x of S.mind.scars) L.push(`- SCAR ${x.name} [${x.stage || 'raw'}]: trigger: ${x.trigger} | response: ${x.response}${x.strength ? ` | healed, it becomes: ${x.strength}` : ''}`);
+    }
     const mv = S.maneuvers;
     if (mv.known.length) {
         L.push('');
@@ -299,6 +314,7 @@ function buildNowText() {
     const res = Object.values(S.res);
     if (res.length) L.push(`Uses: ${res.map(fmtRes).join(' | ')}`);
     if (S.spells.prepared.length) L.push(`Prepared: ${S.spells.prepared.join(', ')}`);
+    if (S.mind.scars.length || S.mind.strain) L.push(`Mind: Strain ${S.mind.strain}/${S.mind.strainMax}${S.mind.strain >= S.mind.strainMax ? ' (BREAK)' : S.mind.strain >= 3 ? ' (frayed)' : ''} | Scars: ${S.mind.scars.map(fmtScar).join(', ') || 'none'}`);
     const present = Object.entries(S.people).filter(([, p]) => p.present && !p.companion);
     if (present.length) L.push(`Present: ${present.map(([n, p]) => `${n} (${p.attitude || '?'}${p.hp !== undefined && p.hpMax ? `, HP ${p.hp}/${p.hpMax}` : ''})`).join(', ')}`);
     for (const [n, p] of Object.entries(S.people).filter(([, p]) => p.companion)) {
@@ -627,6 +643,49 @@ const TOOLS = [
             if (!out.length) return 'No change.';
             ledger(`${label}: ${out.join(', ')}${a.reason ? ` (${a.reason})` : ''}`);
             return `${label}: ${out.join(', ')}.`;
+        },
+    },
+    {
+        name: 'dm_mind',
+        displayName: 'Mind',
+        description: 'The PC\'s Scars and Strain (see MIND in the campaign record). strain_change: +1 for a hard moment, -1 for relief; at the max she breaks. scar + mend_change moves that Scar\'s mending clock; scar + stage sets "raw", "softened" or "healed". add_scar records a new Scar (name, trigger, response, strength). Always give a short reason.',
+        properties: {
+            strain_change: { type: 'integer' }, scar: { type: 'string' }, mend_change: { type: 'integer' },
+            stage: { type: 'string', enum: ['raw', 'softened', 'healed'] },
+            add_scar: { type: 'object', properties: { name: { type: 'string' }, trigger: { type: 'string' }, response: { type: 'string' }, strength: { type: 'string' } } },
+            reason: { type: 'string' },
+        },
+        required: [],
+        action: (a) => {
+            needState();
+            const m = S.mind; const out = [];
+            if (a.add_scar?.name) {
+                m.scars.push({ name: a.add_scar.name, trigger: a.add_scar.trigger || '', response: a.add_scar.response || '', strength: a.add_scar.strength || '', mend: 0, mendMax: 6, stage: 'raw' });
+                out.push(`new Scar: ${a.add_scar.name}`);
+            }
+            if (a.strain_change) {
+                const before = m.strain;
+                m.strain = Math.max(0, Math.min(m.strainMax, m.strain + a.strain_change));
+                out.push(`Strain ${before}→${m.strain}/${m.strainMax}`);
+                if (m.strain >= m.strainMax && before < m.strainMax) out.push(`BREAK: roll d4 (1 freeze, 2 rage, 3 flee, 4 dissociate) and play it; afterwards set Strain to 3 (strain_change ${3 - m.strainMax})`);
+                else if (m.strain >= 3 && before < 3) out.push('frayed: disadvantage on Wisdom saves');
+            }
+            if (a.scar) {
+                const x = m.scars.find((y) => norm(y.name) === norm(a.scar));
+                if (!x) throw new Error(`No Scar named "${a.scar}". Scars: ${m.scars.map((y) => y.name).join(', ') || 'none'}.`);
+                if (a.mend_change) {
+                    x.mend = Math.max(0, (x.mend || 0) + a.mend_change);
+                    out.push(`${x.name} mending ${x.mend}/${x.mendMax || 6}`);
+                    if (x.mend >= (x.mendMax || 6) && x.stage !== 'healed') {
+                        x.stage = x.stage === 'softened' ? 'healed' : 'softened'; x.mend = 0;
+                        out.push(x.stage === 'healed' ? `${x.name} HEALED: it becomes ${x.strength || 'a strength'}` : `${x.name} SOFTENED: its save DC drops by 4 and its response eases`);
+                    }
+                }
+                if (a.stage) { x.stage = a.stage; out.push(`${x.name} is ${a.stage}`); }
+            }
+            if (!out.length) return 'No change.';
+            ledger(`Mind: ${out.join('; ')}${a.reason ? ` (${a.reason})` : ''}`);
+            return `${out.join('; ')}.`;
         },
     },
     {
@@ -1000,6 +1059,11 @@ async function showSheet() {
     }
     if (!S.items.length) h += '<p class="dme-muted">No items.</p>';
     h += `<h3>Coin</h3><p>${esc(coinText())}</p>`;
+    const m = S.mind;
+    if (m.scars.length || m.strain) {
+        h += `<h3>Mind</h3><p><span class="dme-pill${m.strain >= 3 ? ' spent' : ''}">Strain ${m.strain}/${m.strainMax}${m.strain >= m.strainMax ? ' · BREAK' : m.strain >= 3 ? ' · frayed' : ''}</span></p>`;
+        h += m.scars.map((x) => `<details class="dme-spell"><summary><b>${esc(x.name)}</b> <span class="dme-muted">${esc(x.stage || 'raw')}${x.stage === 'healed' ? '' : ` · mending ${x.mend || 0}/${x.mendMax || 6}`}</span></summary><p><i>Trigger.</i> ${esc(x.trigger)}</p><p><i>Response.</i> ${esc(x.response)}</p>${x.strength ? `<p class="dme-muted">Healed, it becomes: ${esc(x.strength)}</p>` : ''}</details>`).join('');
+    }
     if (S.notes.injuries.length) h += `<h3>Lasting injuries</h3><ul>${S.notes.injuries.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
     if (S.notes.debts.length) h += `<h3>Debts, favours, promises</h3><ul>${S.notes.debts.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
     if (S.notes.pursuits.length) h += `<h3>Pursuits</h3><ul>${S.notes.pursuits.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
@@ -1016,6 +1080,8 @@ async function editSheet() {
     h += `<h3>Items</h3><datalist id="dme_wheres">${wheres.map((w) => `<option value="${esc(w)}">`).join('')}</datalist>`;
     h += editTable('items', [{ k: 'qty', label: 'Qty', type: 'number', def: 1 }, { k: 'name', label: 'Item' }, { k: 'where', label: 'Where', list: 'dme_wheres', def: 'carried' }, { k: 'note', label: 'Note' }], S.items, '+ Add item');
     h += '<h3>Coin</h3><div class="dme-row">' + ['pp', 'gp', 'sp', 'cp'].map((k) => field(k, `coin_${k}`, S.coin[k], 'number')).join('') + '</div>';
+    h += `<h3>Mind</h3><div class="dme-row">${field('Strain', 'strain', S.mind.strain, 'number')}${field('Strain max', 'strainMax', S.mind.strainMax, 'number')}</div>`;
+    h += editTable('scars', [{ k: 'name', label: 'Scar' }, { k: 'trigger', label: 'Trigger' }, { k: 'response', label: 'Response' }, { k: 'mend', label: 'Mend', type: 'number', def: 0 }, { k: 'mendMax', label: 'of', type: 'number', def: 6 }, { k: 'stage', label: 'Stage', type: 'select', options: ['raw', 'softened', 'healed'], def: 'raw' }, { k: 'strength', label: 'Healed into' }], S.mind.scars, '+ Add scar');
     h += '<h3>Notes (one per line)</h3>';
     h += field('Pursuits', 'pursuits', S.notes.pursuits.join('\n'), 'textarea') + field('Debts, favours, promises', 'debts', S.notes.debts.join('\n'), 'textarea') + field('Lasting injuries', 'injuries', S.notes.injuries.join('\n'), 'textarea');
     const out = await formPopup(h);
@@ -1030,6 +1096,9 @@ async function editSheet() {
     const changed = [...newItems.filter((i) => !oldK.includes(key(i))), ...S.items.filter((i) => !newK.includes(key(i)))].map((i) => i.name);
     if (changed.length || oldK.length !== newK.length) { S.items = newItems; sum.push(`items: ${[...new Set(changed)].join(', ') || 'reordered'}`); }
     for (const k of ['pp', 'gp', 'sp', 'cp']) { const v = Number(f[`coin_${k}`]) || 0; if (v !== S.coin[k]) { sum.push(`${k} ${S.coin[k]}→${v}`); S.coin[k] = v; } }
+    for (const k of ['strain', 'strainMax']) { const v = Math.max(0, Number(f[k]) || 0); if (v !== S.mind[k]) { sum.push(`${k} ${S.mind[k]}→${v}`); S.mind[k] = v; } }
+    const scars = out.tables.scars.filter((x) => String(x.name).trim()).map((x) => ({ name: x.name.trim(), trigger: x.trigger || '', response: x.response || '', mend: Math.max(0, Number(x.mend) || 0), mendMax: Math.max(1, Number(x.mendMax) || 6), stage: x.stage || 'raw', strength: x.strength || '' }));
+    if (JSON.stringify(scars) !== JSON.stringify(S.mind.scars.map((x) => ({ name: x.name, trigger: x.trigger || '', response: x.response || '', mend: x.mend || 0, mendMax: x.mendMax || 6, stage: x.stage || 'raw', strength: x.strength || '' })))) { S.mind.scars = scars; sum.push('scars updated'); }
     for (const k of ['pursuits', 'debts', 'injuries']) {
         const lines = String(f[k] || '').split('\n').map((x) => x.trim()).filter(Boolean);
         if (lines.join('|') !== S.notes[k].join('|')) { S.notes[k] = lines; sum.push(`${k} updated`); }
@@ -1343,7 +1412,7 @@ async function doRest() {
     }
     if (long && S.pc.exhaustion > 0) { S.pc.exhaustion -= 1; restored.push(`exhaustion ${S.pc.exhaustion}`); }
     if (long) S.pc.deathSaves = { s: 0, f: 0 };
-    ledger(`${long ? 'Long' : 'Short'} rest: ${restored.join(', ') || 'nothing to restore'}`);
+    ledger(`${long ? 'Long' : 'Short'} rest: ${restored.join(', ') || 'nothing to restore'}${long && S.mind.scars.length ? ` (Mind: check the trance for flashbacks per her Scars; Strain ${S.mind.strain})` : ''}`);
     refreshWorld();
     await postNote(`🛏️ <b>${long ? 'Long' : 'Short'} rest.</b> ${esc(restored.join(', ') || 'Nothing to restore.')}`);
 }

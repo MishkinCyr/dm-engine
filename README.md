@@ -13,6 +13,8 @@ Game state, DM tools, paper-sheet popups, and a world that moves on its own, for
 
 - **Maneuvers:** a Battle Master-style maneuver library (in our own words), a picker with your own maneuvers and house-ruled texts, and the rules fed to the DM like spells. Superiority dice are a use.
 
+- **Mind:** Strain and Scars with mending clocks, on the sheet and in the DM's record; the DM updates them with dm_mind.
+
 ## Install
 Extensions → Install extension → `https://github.com/MishkinCyr/dm-engine` → Install.
 Requires Chat Completion with **Enable function calling** on (AI Response Configuration).

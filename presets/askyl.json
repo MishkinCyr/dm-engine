@@ -1044,5 +1044,29 @@
     "dc": 18,
     "maxKnown": 3,
     "custom": {}
+  },
+  "mind": {
+    "strain": 1,
+    "strainMax": 6,
+    "scars": [
+      {
+        "name": "Distrust of Kindness",
+        "trigger": "Kindness she didn't pay for: a gift, praise, gentleness, help freely given.",
+        "response": "Wisdom save DC 13 to take it at face value. On a failure she treats it as a hook: she refuses it, tests it, or pays it back at once, and her Insight on that person is at disadvantage until the scene ends.",
+        "mend": 0,
+        "mendMax": 6,
+        "stage": "raw",
+        "strength": "She can tell a kindness from a hook: advantage on Insight to read the motive behind a gift or an offer."
+      },
+      {
+        "name": "Trance Flashbacks",
+        "trigger": "Her trance (long rest) after a day when her Strain reached 2+ or a Scar's trigger was met.",
+        "response": "Wisdom save DC 10 + Strain. On a failure she relives him: the trance brings no relief (Strain doesn't fall that rest), she surfaces shaking or with a blade already in her hand, and one fragment from his vault may slip through.",
+        "mend": 0,
+        "mendMax": 6,
+        "stage": "raw",
+        "strength": "Her trance becomes her own: advantage on saves against being charmed or frightened."
+      }
+    ]
   }
 }
