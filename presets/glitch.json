@@ -147,7 +147,7 @@
       "name": "Pow-Pow",
       "qty": 1,
       "where": "holstered",
-      "note": "her faerzress pistol; +1 magic weapon, 1d10 force; rules on her sheet"
+      "note": "her faerzress revolver: gunmetal and brass, a violet crystal along the barrel; +1 magic weapon, 1d10 force; rules on her sheet"
     },
     {
       "name": "Grey hooded cloak",
@@ -162,16 +162,16 @@
       "note": "under her top; hidden from divination and scrying"
     },
     {
-      "name": "Studded leather jacket",
+      "name": "Laced leather top, bracers and wrappings",
       "qty": 1,
       "where": "worn",
-      "note": "scuffed, patched, covered in her doodles; AC 12 + DEX"
+      "note": "studded leather: AC 12 + DEX"
     },
     {
       "name": "Goggles",
       "qty": 1,
-      "where": "worn",
-      "note": "pushed up in her hair; protect her from her own Flash and Sparks"
+      "where": "Bag of Holding",
+      "note": "protect her from her own Flash and Sparks"
     },
     {
       "name": "Bandolier and chaos pouch",
