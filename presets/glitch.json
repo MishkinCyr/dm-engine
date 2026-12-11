@@ -405,27 +405,43 @@
     "title": "THE LOST FAMILY",
     "heldGear": [],
     "playerKnows": {
-      "intro": "She knows what her sheet says: cast out, Thalindra, Zyrel, the blast, Dravik. Today:",
+      "intro": "A runner has come to the Nest: Dravik wants to see her, now. He didn't say why.",
       "truths": [
-        "Opening: the situation"
+        "Opening: where Dravik is"
       ]
     },
     "ask": [
-      "Run the Scene Check and open on \"Opening: the situation\" (Glitch at or near the Nest, her workshop over the Sump, with her full kit). The family truths are DM-only and surface slowly per [RULES: THE LOST FAMILY]. One of Dravik's lieutenants is secretly the temple's (\"Crew: the traitor\"); play all three straight until play reveals it."
+      "Open in the Nest, her workshop over the Sump, as Dravik's runner arrives with the summons (she has her full kit). Run the Scene Check. The meeting happens where \"Opening: where Dravik is\" says, and is about what \"Opening: why he sent for her\" says: DM-only until Dravik tells her, in his own way, once she arrives. The family truths are DM-only and surface slowly per [RULES: THE LOST FAMILY]. One of Dravik's lieutenants is secretly the temple's (\"Crew: the traitor\"); play all three straight until play reveals it."
     ],
     "tables": [
       {
-        "key": "Opening: the situation",
+        "key": "Opening: where Dravik is",
         "die": 8,
         "rows": {
-          "1": "Dravik has a job for her: a delivery to a house steward who's been skimming. He says \"cleanly\" twice.",
-          "2": "A ghostlight den two streets over was raided by temple enforcers in the night. Dravik wants to know who talked, and Sethra already thinks it was Glitch's fault.",
-          "3": "She wakes in her workshop after a three-day building binge to find someone has been in it: things moved, a half-built gadget gone. Gears is where she left him.",
-          "4": "Vaelith has called her to the counting-room to explain the cost of her last \"fun\". Dravik is there, saying nothing.",
-          "5": "A gnome trader in the Bazaar has precision parts she's wanted for a year, and wants something she can't afford. Dravik doesn't know she's gone.",
-          "6": "One of the bribed enforcers was found dead this morning, with a bomb's scorch marks. She didn't do it, and everyone thinks she did.",
-          "7": "Jhaunn brings her a gift and a favour to ask, all smiles: a little sabotage on a rival smuggler. Dravik needn't know.",
-          "8": "A priestess was seen in the Braeryn last night, asking questions about \"a girl with blue in her hair\"."
+          "1": "His counting-house above the Mushroom Market, behind three locked doors and Vaelith's ledgers.",
+          "2": "A ghostlight den in the Braeryn's worst street, sitting among the users as if it were a throne room.",
+          "3": "A gnome tinker's shop in the Bazaar, the gnome very nervous about it.",
+          "4": "A rooftop overlooking a noble house's outer wall, watching the guards change.",
+          "5": "The bottom of a dry cistern where he meets people who officially don't exist.",
+          "6": "A burned-out den of his, still smoking, his people pulling out the bodies.",
+          "7": "A funeral: one of his runners, laid out on a slab in the street, the whole crew watching.",
+          "8": "A tea house on the edge of the temple district, in plain sight of passing priestesses."
+        }
+      },
+      {
+        "key": "Opening: why he sent for her",
+        "die": 10,
+        "rows": {
+          "1": "A job: a house steward has been skimming from the ghostlight money. Dravik wants an example made, cleanly. He says \"cleanly\" twice.",
+          "2": "A theft: parts and notes from her cell work have gone missing from a stash only the inner circle knew. Someone close is leaking.",
+          "3": "A priestess has been asking about her by description. He wants to know, calmly, what she did, and who saw.",
+          "4": "A buyer: a Sorcere master (or a gnome engineer) has heard rumours of a stable faerzress cell and made an offer. Dravik is considering it, and wants her in the room.",
+          "5": "A reckoning: her last bit of fun cost him an enforcer and a bribe. The lieutenants are watching to see what he does to her.",
+          "6": "A gift: he's proud of her, and says so. With it comes a job harder than any before.",
+          "7": "War: a rival crime boss is moving into the Braeryn with house money behind him. Dravik needs her bombs, quietly, and only where he says.",
+          "8": "Poison: a tainted batch of ghostlight is killing users in his streets. Someone is sabotaging him from inside the supply.",
+          "9": "Tribute: the temple wants a name, someone to hand over to keep the peace. He's deciding who, and asks for her opinion. It may be someone she likes.",
+          "10": "A secret: the faerzress scarring on his face is spreading, and it's killing him slowly. He wants her to build something to stop it, and tells no one else."
         }
       },
       {
