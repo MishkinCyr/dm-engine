@@ -1,3 +1,14 @@
 [
-  { "file": "askyl.json", "label": "Askyl in Menzoberranzan", "button": "Start Askyl", "desc": "captive in Menzoberranzan, with a rolled opening; the world builds itself" }
+  {
+    "file": "askyl.json",
+    "label": "Askyl in Menzoberranzan",
+    "button": "Start Askyl",
+    "desc": "captive in Menzoberranzan, with a rolled opening; the world builds itself"
+  },
+  {
+    "file": "glitch.json",
+    "label": "Glitch in Menzoberranzan",
+    "button": "Start Glitch",
+    "desc": "Dravik's girl in the Braeryn, with a rolled opening and a lost family"
+  }
 ]

@@ -99,6 +99,7 @@ const MIND_RULES = [
     '- MENDING: each Scar has a clock. +1 when she meets its trigger and comes through it, confides in someone who earned it, or makes a real free choice that breaks the old pattern. Full once: the Scar softens (its save DC drops by 4, its response eases); reset the clock. Full again: it heals into its strength.',
     '- Magic can calm an episode (Calm Emotions, Greater Restoration) but never moves a clock. Healing is a story. Show a Scar in small things far more often than in breaks.',
 ];
+const breakTable = () => (S?.mind?.breaks?.length ? S.mind.breaks : ['freeze', 'rage', 'flee', 'dissociate']).map((b, i) => `${i + 1} ${b}`).join(', ');
 const fmtScar = (x) => `${x.name} (${x.stage || 'raw'}${x.stage === 'healed' ? '' : `, mending ${x.mend || 0}/${x.mendMax || 6}`})`;
 const maneuverText = (n) => S?.maneuvers?.custom?.[n] || MANEUVERS[n] || '';
 
@@ -254,7 +255,7 @@ function buildWorldText() {
     }
     if (S.mind.scars.length) {
         L.push('');
-        for (const l of MIND_RULES) L.push(l);
+        for (const l of MIND_RULES) L.push(l.replace('roll d4 (1 freeze, 2 rage, 3 flee, 4 dissociate)', `roll d${(S.mind.breaks || []).length || 4} (${breakTable()})`));
         for (const x of S.mind.scars) L.push(`- SCAR ${x.name} [${x.stage || 'raw'}]: trigger: ${x.trigger} | response: ${x.response}${x.strength ? ` | healed, it becomes: ${x.strength}` : ''}`);
     }
     const mv = S.maneuvers;
@@ -667,7 +668,7 @@ const TOOLS = [
                 const before = m.strain;
                 m.strain = Math.max(0, Math.min(m.strainMax, m.strain + a.strain_change));
                 out.push(`Strain ${before}→${m.strain}/${m.strainMax}`);
-                if (m.strain >= m.strainMax && before < m.strainMax) out.push(`BREAK: roll d4 (1 freeze, 2 rage, 3 flee, 4 dissociate) and play it; afterwards set Strain to 3 (strain_change ${3 - m.strainMax})`);
+                if (m.strain >= m.strainMax && before < m.strainMax) out.push(`BREAK: roll d${(m.breaks || []).length || 4} (${breakTable()}) and play it; afterwards set Strain to 3 (strain_change ${3 - m.strainMax})`);
                 else if (m.strain >= 3 && before < 3) out.push('frayed: disadvantage on Wisdom saves');
             }
             if (a.scar) {

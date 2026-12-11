@@ -1,0 +1,502 @@
+{
+  "v": 1,
+  "fronts": [],
+  "threats": [],
+  "recent": [],
+  "truths": [],
+  "log": [],
+  "ledger": [],
+  "combat": null,
+  "meta": {
+    "label": "Glitch in Menzoberranzan",
+    "setting": "Menzoberranzan, Forgotten Realms, 1480s DR: the Braeryn, the city's slums, under a crime lord's rule. Grimdark political fantasy.",
+    "frontTarget": 5
+  },
+  "scene": {
+    "day": 1,
+    "watch": 1,
+    "location": "Her workshop in the Braeryn, in Dravik's territory",
+    "danger": 2,
+    "mode": "Settlement",
+    "chaos": 5,
+    "tension": 1,
+    "weapons": "Pow-Pow holstered",
+    "renown": 0,
+    "standing": 0,
+    "travel": "",
+    "encounter": ""
+  },
+  "pc": {
+    "name": "Glitch",
+    "hp": 60,
+    "hpMax": 60,
+    "temp": 0,
+    "conditions": [],
+    "exhaustion": 0,
+    "deathSaves": {
+      "s": 0,
+      "f": 0
+    }
+  },
+  "res": {
+    "Lucky": {
+      "label": "Lucky",
+      "cur": 3,
+      "max": 3,
+      "reset": "long"
+    },
+    "Superiority Dice": {
+      "label": "Superiority Dice",
+      "cur": 3,
+      "max": 3,
+      "reset": "short"
+    },
+    "Twitch": {
+      "label": "Twitch",
+      "cur": 3,
+      "max": 3,
+      "reset": "long"
+    },
+    "Blink": {
+      "label": "Blink",
+      "cur": 3,
+      "max": 3,
+      "reset": "long"
+    },
+    "Hyper (rounds)": {
+      "label": "Hyper (rounds)",
+      "cur": 10,
+      "max": 10,
+      "reset": "long"
+    },
+    "Spare cells": {
+      "label": "Spare cells",
+      "cur": 2,
+      "max": 2,
+      "reset": "none"
+    },
+    "Bandolier: Blast": {
+      "label": "Bandolier: Blast",
+      "cur": 2,
+      "max": 2,
+      "reset": "none"
+    },
+    "Bandolier: Frost": {
+      "label": "Bandolier: Frost",
+      "cur": 1,
+      "max": 1,
+      "reset": "none"
+    },
+    "Bandolier: Flash": {
+      "label": "Bandolier: Flash",
+      "cur": 1,
+      "max": 1,
+      "reset": "none"
+    },
+    "Bandolier: Smoke": {
+      "label": "Bandolier: Smoke",
+      "cur": 1,
+      "max": 1,
+      "reset": "none"
+    },
+    "Bandolier: Tar": {
+      "label": "Bandolier: Tar",
+      "cur": 1,
+      "max": 1,
+      "reset": "none"
+    },
+    "Chaos: Paint": {
+      "label": "Chaos: Paint",
+      "cur": 1,
+      "max": 1,
+      "reset": "none"
+    },
+    "Chaos: Bang": {
+      "label": "Chaos: Bang",
+      "cur": 1,
+      "max": 1,
+      "reset": "none"
+    },
+    "Chaos: Sparks": {
+      "label": "Chaos: Sparks",
+      "cur": 1,
+      "max": 1,
+      "reset": "none"
+    },
+    "Chaos: Squealer": {
+      "label": "Chaos: Squealer",
+      "cur": 1,
+      "max": 1,
+      "reset": "none"
+    },
+    "Faerie Fire": {
+      "label": "Faerie Fire",
+      "cur": 1,
+      "max": 1,
+      "reset": "long"
+    },
+    "Darkness": {
+      "label": "Darkness",
+      "cur": 1,
+      "max": 1,
+      "reset": "long"
+    }
+  },
+  "items": [
+    {
+      "name": "Pow-Pow",
+      "qty": 1,
+      "where": "holstered",
+      "note": "her faerzress pistol; +1 magic weapon, 1d10 force; rules on her sheet"
+    },
+    {
+      "name": "Grey hooded cloak",
+      "qty": 1,
+      "where": "worn",
+      "note": "Cloak of Elvenkind, reskinned: hood up hides the blue in her braids; advantage on Stealth, disadvantage on Perception to see her"
+    },
+    {
+      "name": "Amulet of Nondetection",
+      "qty": 1,
+      "where": "worn",
+      "note": "under her top; hidden from divination and scrying"
+    },
+    {
+      "name": "Studded leather jacket",
+      "qty": 1,
+      "where": "worn",
+      "note": "scuffed, patched, covered in her doodles; AC 12 + DEX"
+    },
+    {
+      "name": "Goggles",
+      "qty": 1,
+      "where": "worn",
+      "note": "pushed up in her hair; protect her from her own Flash and Sparks"
+    },
+    {
+      "name": "Bandolier and chaos pouch",
+      "qty": 1,
+      "where": "worn",
+      "note": "6 bomb slots and 4 chaos slots; counts are under Uses"
+    },
+    {
+      "name": "Climbing claws",
+      "qty": 1,
+      "where": "worn",
+      "note": ""
+    },
+    {
+      "name": "Grapple-launcher",
+      "qty": 1,
+      "where": "worn",
+      "note": "gadget: 60-ft line, bonus action to fire"
+    },
+    {
+      "name": "Gears",
+      "qty": 1,
+      "where": "carried",
+      "note": "her stuffed bear, one button eye missing, sewn up crooked"
+    },
+    {
+      "name": "Dravik's token",
+      "qty": 1,
+      "where": "carried",
+      "note": "a scarred black coin; in the Braeryn it means: touch her and answer to him"
+    },
+    {
+      "name": "Potion of healing",
+      "qty": 1,
+      "where": "carried",
+      "note": "stolen; precious"
+    },
+    {
+      "name": "Bag of Holding",
+      "qty": 1,
+      "where": "carried",
+      "note": "her reserve and workshop-on-the-go"
+    },
+    {
+      "name": "Tinker's tools",
+      "qty": 1,
+      "where": "Bag of Holding",
+      "note": ""
+    },
+    {
+      "name": "Thieves' tools",
+      "qty": 1,
+      "where": "Bag of Holding",
+      "note": ""
+    },
+    {
+      "name": "Reserve bombs",
+      "qty": 1,
+      "where": "Bag of Holding",
+      "note": "2 Blast, 1 Frost, 1 Flash, 1 Smoke, 1 Tar; an action to restock mid-fight"
+    },
+    {
+      "name": "Reserve chaos grenades",
+      "qty": 1,
+      "where": "Bag of Holding",
+      "note": "2 Stink, 2 Foam, 1 Paint, 1 Bang"
+    },
+    {
+      "name": "Smokepowder and parts",
+      "qty": 1,
+      "where": "Bag of Holding",
+      "note": "enough for about 10 more bombs"
+    },
+    {
+      "name": "Scrap, springs and half-built gadgets",
+      "qty": 1,
+      "where": "Bag of Holding",
+      "note": ""
+    },
+    {
+      "name": "Spray-paint pots",
+      "qty": 1,
+      "where": "Bag of Holding",
+      "note": "for the walls of the houses"
+    }
+  ],
+  "coin": {
+    "pp": 0,
+    "gp": 25,
+    "sp": 14,
+    "cp": 30
+  },
+  "spells": {
+    "cantrips": [
+      "Dancing Lights"
+    ],
+    "book": [],
+    "prepared": [],
+    "innate": [
+      "Faerie Fire",
+      "Darkness"
+    ],
+    "prepMax": 0,
+    "cls": "Wizard",
+    "custom": {}
+  },
+  "notes": {
+    "pursuits": [
+      "Make Dravik proud.",
+      "Find out who sent the people who came for her, Zyrel and Thalindra.",
+      "Build something no one else could."
+    ],
+    "debts": [],
+    "injuries": [
+      "Old burn scar, right hand"
+    ]
+  },
+  "people": {
+    "Dravik Melarn": {
+      "companion": false,
+      "attitude": "Helpful",
+      "bond": 4,
+      "wants": "his empire to outlast the houses; revenge on House Melarn; Glitch safe and useful",
+      "notes": "her adoptive father; Braeryn crime lord, cast-out son of House Melarn; faerzress-scarred, soft-spoken, ruthless; see [DATA: DRAVIK'S CREW]",
+      "present": false
+    },
+    "Vaelith Orlbar": {
+      "companion": false,
+      "attitude": "Unfriendly",
+      "bond": 0,
+      "wants": "order, paid bribes, no surprises",
+      "notes": "Dravik's quartermaster; cautious; her chaos costs him",
+      "present": false
+    },
+    "Sethra Duskryn": {
+      "companion": false,
+      "attitude": "Unfriendly",
+      "bond": 0,
+      "wants": "Glitch's place at Dravik's side; the secret of her cell",
+      "notes": "Dravik's enforcer chief; ambitious, cold, very good",
+      "present": false
+    },
+    "Jhaunn Tor": {
+      "companion": false,
+      "attitude": "Friendly",
+      "bond": 0,
+      "wants": "everyone happy, ghostlight moving",
+      "notes": "Dravik's fixer; smiling, generous, everyone's friend",
+      "present": false
+    }
+  },
+  "clocks": [
+    {
+      "name": "Dravik's Patience",
+      "cur": 1,
+      "max": 6,
+      "stage": "",
+      "notes": "moves only per [DATA: DRAVIK'S CREW]"
+    },
+    {
+      "name": "The Temple's Patience",
+      "cur": 2,
+      "max": 8,
+      "stage": "",
+      "notes": "moves only per [DATA: THE COLD WAR]"
+    }
+  ],
+  "maneuvers": {
+    "known": [
+      "Precision Attack",
+      "Ricochet",
+      "Called Shot"
+    ],
+    "die": "d8",
+    "dc": 18,
+    "maxKnown": 3,
+    "custom": {
+      "Ricochet": "When she makes a ranged attack against a creature behind cover, spend a die: bounce the shot off a hard surface, ignoring half and three-quarters cover; add the die to the damage if it hits.",
+      "Called Shot": "Before a ranged attack, spend a die and name a small target (a strap, a lantern, a rope, a hand on a lever, a buckle): if the attack hits, it also severs, breaks or knocks loose that thing; add the die to the damage."
+    }
+  },
+  "mind": {
+    "strain": 2,
+    "strainMax": 6,
+    "breaks": [
+      "The Chorus takes over: she argues with Zyrel, who isn't there, and hears nothing else",
+      "Overkill: she blows up far more than the problem needed",
+      "Bolt: she vanishes for hours, and nobody can find her",
+      "Shutdown: curled up with Gears, unreachable until someone who matters reaches her"
+    ],
+    "scars": [
+      {
+        "name": "Abandonment",
+        "trigger": "Someone leaving her, choosing another over her, or forgetting her; a door closing behind someone she cares about.",
+        "response": "Wisdom save DC 13. On a failure she acts to stop it: she clings, lashes out, or sabotages the one leaving.",
+        "mend": 0,
+        "mendMax": 6,
+        "stage": "raw",
+        "strength": "She can let people go: advantage on saves against being frightened."
+      },
+      {
+        "name": "Approval Hunger",
+        "trigger": "Dravik's disappointment, real or imagined; being compared to someone, or someone else praised in front of her.",
+        "response": "Wisdom save DC 13. On a failure she overcompensates: the next thing she does, she does bigger, louder and riskier than it needs to be.",
+        "mend": 0,
+        "mendMax": 6,
+        "stage": "raw",
+        "strength": "She knows her own worth: advantage on saves against being charmed."
+      },
+      {
+        "name": "The Chorus",
+        "trigger": "The name Azyra; Zyrel; anything that echoes Thalindra leaving; deep faerzress; her Strain reaching 3.",
+        "response": "Wisdom save DC 12 + Strain. On a failure the Chorus speaks: she hears and sometimes sees Zyrel (mocking, warning, sometimes right), and has disadvantage on Insight and Perception until the scene ends.",
+        "mend": 0,
+        "mendMax": 6,
+        "stage": "raw",
+        "strength": "Zyrel's memory becomes hers, not the Chorus's: once per long rest, reroll a failed Wisdom save."
+      },
+      {
+        "name": "Faerzress Hunger",
+        "trigger": "A day without faerzress exposure (her cells don't count); being near deep faerzress.",
+        "response": "Without it: the shakes, disadvantage on Sleight of Hand and tinker's tools checks until she gets exposure. Near deep faerzress: Wisdom save DC 13 or she goes to it.",
+        "mend": 0,
+        "mendMax": 6,
+        "stage": "raw",
+        "strength": "The faerzress is hers, not the other way round: the hunger is gone."
+      }
+    ]
+  },
+  "opening": {
+    "title": "THE LOST FAMILY",
+    "heldGear": [],
+    "playerKnows": {
+      "intro": "She knows what her sheet says: cast out, Thalindra, Zyrel, the blast, Dravik. Today:",
+      "truths": [
+        "Opening: the situation"
+      ]
+    },
+    "ask": [
+      "Run the Scene Check and open on \"Opening: the situation\" (Glitch at or near her workshop in the Braeryn, with her full kit). The family truths are DM-only and surface slowly per [RULES: THE LOST FAMILY]. One of Dravik's lieutenants is secretly the temple's (\"Crew: the traitor\"); play all three straight until play reveals it."
+    ],
+    "tables": [
+      {
+        "key": "Opening: the situation",
+        "die": 8,
+        "rows": {
+          "1": "Dravik has a job for her: a delivery to a house steward who's been skimming. He says \"cleanly\" twice.",
+          "2": "A ghostlight den two streets over was raided by temple enforcers in the night. Dravik wants to know who talked, and Sethra already thinks it was Glitch's fault.",
+          "3": "She wakes in her workshop after a three-day building binge to find someone has been in it: things moved, a half-built gadget gone. Gears is where she left him.",
+          "4": "Vaelith has called her to the counting-room to explain the cost of her last \"fun\". Dravik is there, saying nothing.",
+          "5": "A gnome trader in the Bazaar has precision parts she's wanted for a year, and wants something she can't afford. Dravik doesn't know she's gone.",
+          "6": "One of the bribed enforcers was found dead this morning, with a bomb's scorch marks. She didn't do it, and everyone thinks she did.",
+          "7": "Jhaunn brings her a gift and a favour to ask, all smiles: a little sabotage on a rival smuggler. Dravik needn't know.",
+          "8": "A priestess was seen in the Braeryn last night, asking questions about \"a girl with blue in her hair\"."
+        }
+      },
+      {
+        "key": "Family: her house",
+        "die": 6,
+        "rows": {
+          "1": "House Baenre, the First House.",
+          "2": "House Barrison Del'Armgo, the warrior house.",
+          "3": "House Faen Tlabbar.",
+          "4": "House Mizzrym.",
+          "5": "House Xorlarrin.",
+          "6": "House Fey-Branche."
+        }
+      },
+      {
+        "key": "Family: why she was cast out",
+        "die": 6,
+        "rows": {
+          "1": "Born a twin: the matron's priestesses read twin births as an ill omen, and named her the ill-starred one.",
+          "2": "Lolth's priestesses found no spark of the goddess in her: a daughter who could never serve the temple.",
+          "3": "She was always building and taking things apart, a male's craft; after she wrecked a ward in the shrine as a toddler, the matron called her cursed.",
+          "4": "Her father was the wrong consort, and she looked like him.",
+          "5": "A rival sister poisoned the matron's mind against her, to clear the field.",
+          "6": "No reason she was ever given. The matron simply decided, and the house obeyed."
+        }
+      },
+      {
+        "key": "Family: who sent them",
+        "die": 6,
+        "rows": {
+          "1": "The matron, to bring the valuable two home. Azyra was to be left.",
+          "2": "A rival sister in the house, who wanted all three dead and dressed it as a retrieval.",
+          "3": "The temple, which had marked Thalindra for the priesthood.",
+          "4": "Their father, a consort, acting alone to bring his children home; he died in the blast too.",
+          "5": "A rival house, hoping to hold the two as leverage over theirs.",
+          "6": "Thalindra herself had sent word home, desperate to get her siblings off the streets."
+        }
+      },
+      {
+        "key": "Family: why Thalindra left",
+        "die": 6,
+        "rows": {
+          "1": "The bargain: \"Come home, serve the temple, and we'll let Azyra live, out of sight in the slums.\" She has kept her side ever since.",
+          "2": "The family claimed only her and named Azyra a curse. She was taken home and not allowed to look back.",
+          "3": "She blamed Azyra for Zyrel, and that anger was real. It has cooled into guilt.",
+          "4": "She was taken by force that night, and told Azyra had died.",
+          "5": "She chose the temple to protect Azyra from inside it, and has quietly steered trouble away from the Braeryn for years.",
+          "6": "A priestess's vision named her, and the temple came for her the next day; she didn't get to choose."
+        }
+      },
+      {
+        "key": "Family: Thalindra now",
+        "die": 6,
+        "rows": {
+          "1": "A rising priestess at Arach-Tinilith, cold and devout on the surface. She still loves her sister, hidden.",
+          "2": "A low priestess, stuck, resentful of the family that took her. She still loves her sister, hidden.",
+          "3": "High in her house's favour, groomed to be its next high priestess. She has watched over Azyra from afar through paid eyes in the Braeryn.",
+          "4": "A temple inquisitor assigned to hunt Dravik's operation. She doesn't yet know who Glitch is.",
+          "5": "A priestess who thinks Azyra is dead, and grieves it.",
+          "6": "A priestess who has made peace with what she did, and would rather Azyra stayed lost."
+        }
+      },
+      {
+        "key": "Crew: the traitor",
+        "die": 3,
+        "rows": {
+          "1": "Vaelith Orlbar: tired of the risk, buying himself a future from the temple with Dravik's ledgers.",
+          "2": "Sethra Duskryn: planning to take the Braeryn for herself once the temple breaks Dravik.",
+          "3": "Jhaunn Tor: the temple's man from the start, smiling all the way."
+        }
+      }
+    ]
+  }
+}
