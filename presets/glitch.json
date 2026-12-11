@@ -15,7 +15,7 @@
   "scene": {
     "day": 1,
     "watch": 1,
-    "location": "Her workshop in the Braeryn, in Dravik's territory",
+    "location": "The Nest: her workshop over the Sump, in the Braeryn",
     "danger": 2,
     "mode": "Settlement",
     "chaos": 5,
@@ -411,7 +411,7 @@
       ]
     },
     "ask": [
-      "Run the Scene Check and open on \"Opening: the situation\" (Glitch at or near her workshop in the Braeryn, with her full kit). The family truths are DM-only and surface slowly per [RULES: THE LOST FAMILY]. One of Dravik's lieutenants is secretly the temple's (\"Crew: the traitor\"); play all three straight until play reveals it."
+      "Run the Scene Check and open on \"Opening: the situation\" (Glitch at or near the Nest, her workshop over the Sump, with her full kit). The family truths are DM-only and surface slowly per [RULES: THE LOST FAMILY]. One of Dravik's lieutenants is secretly the temple's (\"Crew: the traitor\"); play all three straight until play reveals it."
     ],
     "tables": [
       {
