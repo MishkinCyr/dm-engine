@@ -268,7 +268,7 @@
   },
   "notes": {
     "pursuits": [
-      "Get her blades and her spellbook back.",
+      "Get her blades and her Bag of Holding back.",
       "Find out who is holding her, and what they want.",
       "A forge, a door, and a lock she made herself."
     ],
@@ -320,6 +320,13 @@
       "Shortsword +1",
       "Bag of Holding"
     ],
+    "playerKnows": {
+      "intro": "The geas still holds: \"Always obey my command and serve me loyally. Keep and forget all my secrets. Never try to remove this.\" She knows her master's last order, and what she did in the fight.",
+      "truths": [
+        "Geas: standing order",
+        "Raid: what she did in the fight"
+      ]
+    },
     "ask": [
       "Your one job from it: choose his magic's scent (a school and scent that fit who he was and his aim, plus one note under it she can't name) and record it with dm_truth, key \"Raid: his scent\". Then run the Scene Check and narrate her waking exactly as \"Raid: how she's held\" says: a harsh roll is harsh, a soft one soft. The raiders roll sets who and where; the held roll sets how. Fit the room to the place. Her captors know what they saw: a scout with two blades and glowing markings who hunted them through the tunnels (\"Raid: what she did in the fight\"). Greet that, not her craft. Unless the raiders' entry says they came for a smith, nobody knows she made anything until play shows them. Her wound is real: tend it, feel it, let it limit her. The geas is still active, and its words never change: \"Always obey my command and serve me loyally. Keep and forget all my secrets. Never try to remove this.\" Separately, \"Geas: standing order\" is the last command he gave her before the raid; it binds her only through the obey clause. Never present the standing order as the geas itself: give the geas's words first, then his last order as an order. The vault's contents (\"Geas: the vault\") are DM-only, surfacing only in fragments."
     ],
@@ -1029,7 +1036,7 @@
         "key": "Blood: if she is returned",
         "die": 1,
         "rows": {
-          "1": "Whatever the reason, this is a matron reclaiming lost property, not a mother missing a child. And the house must deal with what she has become: a daughter who practises wizardry, a male art; shaped by a male's experiment; eighty years outside the house's control. They'll expect her to enter Lolth's priesthood at Arach-Tinilith, hide her Art, or both, and will treat refusal as defiance. The house name sits behind every clue: her Levitate, the ring with the black stone, the counting in old High Drow."
+          "1": "Whatever the reason, this is a matron reclaiming lost property, not a mother missing a child. And the house must deal with what she has become: a noble daughter who never entered the temple and won't; shaped by a male's experiment, magic burned into her that no priestess granted; eighty years outside the house's control. They'll expect her to enter Lolth's priesthood at Arach-Tinilith and hide what the Accident made her, and will treat refusal as defiance. The house name sits behind every clue: her Levitate, the ring with the black stone, the counting in old High Drow."
         }
       }
     ]

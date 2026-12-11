@@ -1556,6 +1556,12 @@ async function startCampaign(obj, label) {
     c.chatMetadata.dme_base = clone(S);
     await c.saveMetadata();
     await postNote(`🆕 <b>Campaign started</b> — ${esc(S.meta.label || S.pc.name)}. The icons by the chat box (📜 ✨ 👥 🌍 🎲) open the sheet, spells, people, world, and the DM Engine menu.`);
+    const op = obj.opening;
+    if (op?.playerKnows) {
+        const lines = [op.playerKnows.intro ? esc(op.playerKnows.intro) : ''];
+        for (const k of op.playerKnows.truths || []) { const t = S.truths.find((x) => x.key === k); if (t) lines.push(`<b>${esc(k.replace(/^[^:]+:\s*/, ''))}:</b> ${esc(t.text.replace(/\s*\[d[^\]]*\]$/, ''))}`); }
+        await postNote(`📜 <b>What ${esc(S.pc.name)} knows as she wakes</b><br>${lines.filter(Boolean).join('<br>')}`);
+    }
 }
 
 const SETUP_SCHEMA = `{
