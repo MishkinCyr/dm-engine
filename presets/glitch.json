@@ -71,8 +71,8 @@
     },
     "Spare cells": {
       "label": "Spare cells",
-      "cur": 2,
-      "max": 2,
+      "cur": 3,
+      "max": 3,
       "reset": "none"
     },
     "Bandolier: Blast": {
@@ -137,6 +137,12 @@
     },
     "Darkness": {
       "label": "Darkness",
+      "cur": 1,
+      "max": 1,
+      "reset": "long"
+    },
+    "Levitate": {
+      "label": "Levitate",
       "cur": 1,
       "max": 1,
       "reset": "long"
@@ -270,18 +276,50 @@
       "Guidance",
       "Mending",
       "Prestidigitation",
-      "Minor Illusion",
-      "Mage Hand"
+      "Mage Hand",
+      "Thaumaturgy",
+      "Mold Earth",
+      "Shape Water"
     ],
     "book": [],
     "prepared": [],
     "innate": [
       "Faerie Fire",
-      "Darkness"
+      "Darkness",
+      "Levitate"
     ],
     "prepMax": 0,
     "cls": "Wizard",
-    "custom": {}
+    "custom": {
+      "mold earth": {
+        "n": "Mold Earth",
+        "l": 0,
+        "s": "Transmutation",
+        "t": "Action",
+        "r": "30 feet",
+        "c": "S",
+        "d": "Instantaneous or 1 hour",
+        "conc": false,
+        "rit": false,
+        "desc": "Shapes a 5-foot cube of loose earth: dig it out and set it down up to 5 feet away; make or remove Difficult Terrain; or draw shapes or colours in it for 1 hour. Up to two lasting effects at once.",
+        "hi": "",
+        "custom": true
+      },
+      "shape water": {
+        "n": "Shape Water",
+        "l": 0,
+        "s": "Transmutation",
+        "t": "Action",
+        "r": "30 feet",
+        "c": "S",
+        "d": "Instantaneous or 1 hour",
+        "conc": false,
+        "rit": false,
+        "desc": "Works a 5-foot cube of water: move or flow it up to 5 feet (no force to cause damage); shape it into simple animated forms for 1 hour; change its colour or clarity for 1 hour; or freeze it for 1 hour if no creature is in it. Up to two lasting effects.",
+        "hi": "",
+        "custom": true
+      }
+    }
   },
   "notes": {
     "pursuits": [
@@ -342,20 +380,26 @@
       "max": 8,
       "stage": "",
       "notes": "moves only per [DATA: THE COLD WAR]"
+    }
+  ],
+  "scales": [
+    {
+      "name": "Thalindra",
+      "left": "Vengeance",
+      "right": "Trust",
+      "value": -1,
+      "min": -5,
+      "max": 5,
+      "note": "either end is a resolution; see [RULES: THE WEIGHT]"
     },
     {
-      "name": "Closure: Thalindra",
-      "cur": 0,
-      "max": 8,
-      "stage": "",
-      "notes": "moves only per [RULES: THE WEIGHT]"
-    },
-    {
-      "name": "Closure: Dravik",
-      "cur": 0,
-      "max": 8,
-      "stage": "",
-      "notes": "moves only per [RULES: THE WEIGHT]"
+      "name": "Dravik",
+      "left": "Blind",
+      "right": "Clear-eyed",
+      "value": -2,
+      "min": -5,
+      "max": 5,
+      "note": "either end is a resolution; see [RULES: THE WEIGHT]"
     }
   ],
   "maneuvers": {

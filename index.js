@@ -100,6 +100,7 @@ const MIND_RULES = [
     '- Magic can calm an episode (Calm Emotions, Greater Restoration) but never moves a clock. Healing is a story. Show a Scar in small things far more often than in breaks.',
 ];
 const breakTable = () => (S?.mind?.breaks?.length ? S.mind.breaks : ['freeze', 'rage', 'flee', 'dissociate']).map((b, i) => `${i + 1} ${b}`).join(', ');
+const fmtScale = (x) => `${x.name}: ${x.left} ${x.min}…${x.max} ${x.right}, now ${x.value > 0 ? '+' : ''}${x.value}${x.value <= x.min ? ` (reached ${x.left})` : x.value >= x.max ? ` (reached ${x.right})` : ''}`;
 const fmtScar = (x) => `${x.name} (${x.stage || 'raw'}${x.stage === 'healed' ? '' : `, mending ${x.mend || 0}/${x.mendMax || 6}`})`;
 const maneuverText = (n) => S?.maneuvers?.custom?.[n] || MANEUVERS[n] || '';
 
@@ -119,6 +120,7 @@ function blankState() {
         people: {},       // name -> { attitude, bond, wants, notes, lastSeen, present, companion, hp, hpMax, mood, position }
         fronts: [],       // { id, name, clock, max, status, region, scale, threat, publicFace, truth, stages, nextMove, hooks, branches, ending, born, seed }
         clocks: [],       // { name, cur, max, stage }
+        scales: [],       // { name, left, right, value, min, max, note } moves only with the player's agreement
         threats: [],      // { text, seen }
         recent: { encounters: [], twists: [] },
         truths: [],       // { key, text, day } write-once
@@ -156,6 +158,7 @@ function hydrate(obj) {
     s.maneuvers.known = Array.isArray(s.maneuvers.known) ? s.maneuvers.known : [];
     s.maneuvers.custom = s.maneuvers.custom || {};
     s.mind.scars = Array.isArray(s.mind.scars) ? s.mind.scars : [];
+    s.scales = Array.isArray(s.scales) ? s.scales : [];
     s.people = s.people || {};
     s.fronts = (s.fronts || []).map((f, i) => ({ id: f.id ?? i + 1, clock: 0, max: 8, status: 'active', ...f }));
     s.meta.nextFrontId = Math.max(s.meta.nextFrontId || 1, ...s.fronts.map((f) => Number(f.id) + 1));
@@ -253,6 +256,11 @@ function buildWorldText() {
             for (const n of sorted) { const p = sp.prepared.includes(n); L.push(`- ${p ? '[P] ' : ''}${spellLine(n, !p && !(isBook(sp) && findSpell(n)?.rit))}`); }
         }
     }
+    if (S.scales.length) {
+        L.push('');
+        L.push('SCALES: slow, two-way measures of a relationship or a journey (see the campaign lorebook for what each end means). They move only with {{user}}\'s agreement: when a scene has truly earned a step, end your reply with one bracketed line, e.g. [Thalindra: 1 step toward Trust? yes/no], and call dm_scale only after {{user}} says yes. Never more than one step per scene. Never propose steps to hurry a resolution.');
+        for (const x of S.scales) L.push(`- ${fmtScale(x)}${x.note ? ` | ${x.note}` : ''}`);
+    }
     if (S.mind.scars.length) {
         L.push('');
         for (const l of MIND_RULES) L.push(l.replace('roll d4 (1 freeze, 2 rage, 3 flee, 4 dissociate)', `roll d${(S.mind.breaks || []).length || 4} (${breakTable()})`));
@@ -287,6 +295,7 @@ function buildWorldText() {
     const closed = S.fronts.filter((f) => f.status === 'closed');
     if (closed.length) L.push(`Ended fronts (their endings stand): ${closed.map((f) => `${f.name} — ${f.outcome || f.ending || 'ended'}`).join(' | ')}`);
     L.push('');
+    if (S.scales.length) L.push(`SCALES (move only with {{user}}'s agreement): ${S.scales.map(fmtScale).join(' | ')}`);
     if (S.clocks.length) L.push(`CLOCKS: ${S.clocks.map((c) => `${c.name} ${c.cur}/${c.max}${c.stage ? ' (' + c.stage + ')' : ''}`).join(' | ')}`);
     if (S.threats.length) L.push(`OPEN THREATS: ${S.threats.map((t) => `${t.text} (seen ${t.seen}×)`).join(' | ')}`);
     L.push(`RECENT ENCOUNTERS: ${S.recent.encounters.join(' | ') || 'none'} | RECENT TWISTS: ${S.recent.twists.join(' | ') || 'none'}`);
@@ -315,6 +324,7 @@ function buildNowText() {
     const res = Object.values(S.res);
     if (res.length) L.push(`Uses: ${res.map(fmtRes).join(' | ')}`);
     if (S.spells.prepared.length) L.push(`Prepared: ${S.spells.prepared.join(', ')}`);
+    if (S.scales.length) L.push(`Scales: ${S.scales.map((x) => `${x.name} ${x.value > 0 ? '+' : ''}${x.value} (${x.left} ${x.min}…${x.max} ${x.right})`).join(' | ')}`);
     if (S.mind.scars.length || S.mind.strain) L.push(`Mind: Strain ${S.mind.strain}/${S.mind.strainMax}${S.mind.strain >= S.mind.strainMax ? ' (BREAK)' : S.mind.strain >= 3 ? ' (frayed)' : ''} | Scars: ${S.mind.scars.map(fmtScar).join(', ') || 'none'}`);
     const present = Object.entries(S.people).filter(([, p]) => p.present && !p.companion);
     if (present.length) L.push(`Present: ${present.map(([n, p]) => `${n} (${p.attitude || '?'}${p.hp !== undefined && p.hpMax ? `, HP ${p.hp}/${p.hpMax}` : ''})`).join(', ')}`);
@@ -644,6 +654,26 @@ const TOOLS = [
             if (!out.length) return 'No change.';
             ledger(`${label}: ${out.join(', ')}${a.reason ? ` (${a.reason})` : ''}`);
             return `${label}: ${out.join(', ')}.`;
+        },
+    },
+    {
+        name: 'dm_scale',
+        displayName: 'Scale',
+        description: 'Move a two-way scale (see SCALES in the campaign record) by one step. Only after {{user}} has agreed to that exact step in their reply: set player_agreed true. Never on your own judgement alone.',
+        properties: { name: { type: 'string' }, change: { type: 'integer', description: '+1 toward the right end, -1 toward the left' }, player_agreed: { type: 'boolean' }, reason: { type: 'string' } },
+        required: ['name', 'change', 'player_agreed'],
+        action: (a) => {
+            needState();
+            if (a.player_agreed !== true) throw new Error('Not moved. Propose the step to the player in one bracketed line and wait for their yes.');
+            const x = S.scales.find((y) => norm(y.name) === norm(a.name)) || S.scales.find((y) => norm(y.name).includes(norm(a.name)));
+            if (!x) throw new Error(`No scale named "${a.name}". Scales: ${S.scales.map((y) => y.name).join(', ') || 'none'}.`);
+            const step = Math.sign(a.change) || 0;
+            if (!step) return 'No change.';
+            const before = x.value;
+            x.value = Math.max(x.min, Math.min(x.max, x.value + step));
+            ledger(`Scale ${x.name}: ${before}→${x.value}${a.reason ? ` (${a.reason})` : ''}`);
+            const end = x.value <= x.min ? x.left : x.value >= x.max ? x.right : '';
+            return `${x.name} ${before}→${x.value} (${x.left} ${x.min}…${x.max} ${x.right}).${end ? ` It has reached ${end}: play the resolution per the campaign lorebook.` : ''}`;
         },
     },
     {
@@ -1343,6 +1373,7 @@ async function showWorld() {
     const act = activeFronts().filter((f) => f.clock > 0);
     if (!act.length) h += '<p class="dme-muted">Nothing anyone talks about yet.</p>';
     for (const f of act) h += `<p><b>${esc(f.name)}</b> <span class="dme-pill">${f.clock}/${f.max || 8}</span>${f.region ? ` <span class="dme-muted">${esc(f.region)}</span>` : ''}<br>${esc(f.publicFace)}</p>`;
+    if (S.scales.length) h += `<h3>Scales</h3>${S.scales.map((x) => { const n = x.max - x.min; const pos = Math.round(((x.value - x.min) / (n || 1)) * 10); return `<p><b>${esc(x.name)}</b><br><span class="dme-muted">${esc(x.left)}</span> ${'━'.repeat(pos)}●${'━'.repeat(10 - pos)} <span class="dme-muted">${esc(x.right)}</span> <span class="dme-pill">${x.value > 0 ? '+' : ''}${x.value}</span></p>`; }).join('')}`;
     if (S.clocks.length) h += `<h3>Clocks</h3><p>${S.clocks.map((c) => `<span class="dme-pill">${esc(c.name)} ${c.cur}/${c.max}${c.stage ? ' · ' + esc(c.stage) : ''}</span>`).join('')}</p>`;
     if (S.threats.length) h += `<h3>Open threats</h3><ul>${S.threats.map((t) => `<li>${esc(t.text)} <span class="dme-muted">(seen ${t.seen}×)</span></li>`).join('')}</ul>`;
     h += '<h3>World log</h3>';
@@ -1361,6 +1392,7 @@ async function editWorld() {
     h += `<div class="dme-row">${field('World Fronts to keep active', 'frontTarget', S.meta.frontTarget || FRONT_TARGET, 'number')}${field('Days between new Fronts', 'frontEvery', S.meta.frontEvery ?? 3, 'number')}</div>`;
     h += '<p class="dme-muted">Changing the day here does not roll the world. Use 🌅 New day for that.</p>';
     h += '<h3>Clocks</h3>' + editTable('clocks', [{ k: 'name', label: 'Clock' }, { k: 'cur', label: 'Now', type: 'number', def: 0 }, { k: 'max', label: 'Max', type: 'number', def: 6 }, { k: 'stage', label: 'Stage' }], S.clocks, '+ Add clock');
+    h += '<h3>Scales</h3>' + editTable('scales', [{ k: 'name', label: 'Scale' }, { k: 'left', label: 'Left end' }, { k: 'right', label: 'Right end' }, { k: 'value', label: 'Now', type: 'number', def: 0 }, { k: 'min', label: 'Min', type: 'number', def: -5 }, { k: 'max', label: 'Max', type: 'number', def: 5 }, { k: 'note', label: 'Note' }], S.scales, '+ Add scale');
     h += '<h3>Open threats</h3>' + editTable('threats', [{ k: 'text', label: 'Threat' }, { k: 'seen', label: 'Seen', type: 'number', def: 1 }], S.threats, '+ Add threat');
     const out = await formPopup(h);
     if (!out) return;
@@ -1371,6 +1403,8 @@ async function editWorld() {
     if (Number(f.frontEvery) !== (S.meta.frontEvery ?? 3)) { S.meta.frontEvery = Math.max(0, Number(f.frontEvery) || 0); sum.push(`days between new Fronts: ${S.meta.frontEvery}`); }
     const clocks = out.tables.clocks.filter((c) => String(c.name).trim()).map((c) => ({ name: c.name.trim(), cur: Number(c.cur) || 0, max: Number(c.max) || 1, stage: c.stage || '' }));
     if (JSON.stringify(clocks) !== JSON.stringify(S.clocks.map((c) => ({ name: c.name, cur: c.cur, max: c.max, stage: c.stage || '' })))) { S.clocks = clocks; sum.push('clocks updated'); }
+    const scales = out.tables.scales.filter((x) => String(x.name).trim()).map((x) => ({ name: x.name.trim(), left: x.left || '', right: x.right || '', value: Number(x.value) || 0, min: Number(x.min) || 0, max: Number(x.max) || 0, note: x.note || '' }));
+    if (JSON.stringify(scales) !== JSON.stringify(S.scales.map((x) => ({ name: x.name, left: x.left || '', right: x.right || '', value: x.value, min: x.min, max: x.max, note: x.note || '' })))) { S.scales = scales; sum.push('scales updated'); }
     const threats = out.tables.threats.filter((t) => String(t.text).trim()).map((t) => ({ text: t.text.trim(), seen: Number(t.seen) || 1 }));
     if (JSON.stringify(threats) !== JSON.stringify(S.threats)) { S.threats = threats; sum.push('threats updated'); }
     await commitEdit(sum);
