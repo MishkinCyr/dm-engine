@@ -266,7 +266,12 @@
   },
   "spells": {
     "cantrips": [
-      "Dancing Lights"
+      "Dancing Lights",
+      "Guidance",
+      "Mending",
+      "Prestidigitation",
+      "Minor Illusion",
+      "Mage Hand"
     ],
     "book": [],
     "prepared": [],
@@ -337,6 +342,20 @@
       "max": 8,
       "stage": "",
       "notes": "moves only per [DATA: THE COLD WAR]"
+    },
+    {
+      "name": "Closure: Thalindra",
+      "cur": 0,
+      "max": 8,
+      "stage": "",
+      "notes": "moves only per [RULES: THE WEIGHT]"
+    },
+    {
+      "name": "Closure: Dravik",
+      "cur": 0,
+      "max": 8,
+      "stage": "",
+      "notes": "moves only per [RULES: THE WEIGHT]"
     }
   ],
   "maneuvers": {
