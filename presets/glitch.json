@@ -383,21 +383,12 @@
       },
       {
         "name": "The Chorus",
-        "trigger": "The name Azyra; Zyrel; anything that echoes Thalindra leaving; deep faerzress; her Strain reaching 3.",
+        "trigger": "The name Azyra; Zyrel; anything that echoes Thalindra leaving; her Strain reaching 3.",
         "response": "Wisdom save DC 12 + Strain. On a failure the Chorus speaks: she hears and sometimes sees Zyrel (mocking, warning, sometimes right), and has disadvantage on Insight and Perception until the scene ends.",
         "mend": 0,
         "mendMax": 6,
         "stage": "raw",
         "strength": "Zyrel's memory becomes hers, not the Chorus's: once per long rest, reroll a failed Wisdom save."
-      },
-      {
-        "name": "Faerzress Hunger",
-        "trigger": "A day without faerzress exposure (her cells don't count); being near deep faerzress.",
-        "response": "Without it: the shakes, disadvantage on Sleight of Hand and tinker's tools checks until she gets exposure. Near deep faerzress: Wisdom save DC 13 or she goes to it.",
-        "mend": 0,
-        "mendMax": 6,
-        "stage": "raw",
-        "strength": "The faerzress is hers, not the other way round: the hunger is gone."
       }
     ]
   },
