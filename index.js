@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.10.0';
+const VERSION = '0.10.1';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -461,6 +461,13 @@ function extractJson(text) {
  * A side request to the AI. Thinking models spend their thinking out of the same token budget,
  * so the budget is generous, and an empty answer is retried once with more room.
  */
+const AI_TIMEOUT_MS = 6 * 60 * 1000;
+function withTimeout(p) {
+    let timer;
+    const limit = new Promise((_, no) => { timer = setTimeout(() => no(new Error('the AI took too long to answer')), AI_TIMEOUT_MS); });
+    return Promise.race([p, limit]).finally(() => clearTimeout(timer));
+}
+
 async function askAI(system, prompt, length = 6000) {
     let lastErr;
     for (const len of [length, length * 2]) {
@@ -469,7 +476,7 @@ async function askAI(system, prompt, length = 6000) {
             let text = '';
             if (typeof c.generateRawData === 'function') {
                 // Read the answer ourselves: the chat clean-up (regex scripts, sentence trimming) can empty a JSON answer.
-                const data = await c.generateRawData({ systemPrompt: system, prompt, responseLength: len });
+                const data = await withTimeout(c.generateRawData({ systemPrompt: system, prompt, responseLength: len }));
                 const choice = data?.choices?.[0];
                 text = choice?.message?.content ?? choice?.text ?? (typeof c.extractMessageFromData === 'function' ? c.extractMessageFromData(data) : '') ?? '';
                 if (!String(text).trim()) {
@@ -479,7 +486,7 @@ async function askAI(system, prompt, length = 6000) {
                     continue;
                 }
             } else {
-                const out = await c.generateRaw({ systemPrompt: system, prompt, responseLength: len });
+                const out = await withTimeout(c.generateRaw({ systemPrompt: system, prompt, responseLength: len }));
                 text = typeof out === 'string' ? out : String(out ?? '');
             }
             if (String(text).trim()) return String(text);
@@ -1529,6 +1536,7 @@ const CHRON_MSG_CHARS = 9000;     // longest single message passed to the chroni
 const CHRON_KEEP_FULL = 3;        // the newest volumes are sent in full; older ones fold into the Saga
 const CHRON_FOLD_CHARS = 24000;   // fold once the full volumes grow past this
 const TRIM_KEEP = 12;             // story messages left visible after a trim
+let chronJob = null;              // { k, n } while the chronicle is being written
 
 function chron(create = false) {
     const md = ctx().chatMetadata;
@@ -1692,7 +1700,7 @@ const chatIdNow = () => { const c = ctx(); return typeof c.getCurrentChatId === 
 
 async function writeChronicle() {
     if (!S) return noCampaign();
-    if (busy) return toast('Busy with another job; try again in a moment.', 'warning');
+    if (chronJob) return toast(`Still writing volume ${chronJob.k} of ${chronJob.n}…`);
     const c = ctx();
     const cr = chron(true);
     if (cr.draft?.volumes?.length) return reviewChronicleDraft();
@@ -1702,12 +1710,13 @@ async function writeChronicle() {
     if (go !== c.POPUP_RESULT.AFFIRMATIVE) return;
     const chatId = chatIdNow();
     const chat = c.chat;
-    busy = true;
+    chronJob = { k: 1, n: batches.length };
     const draft = { volumes: [], threads: cr.threads, saga: null, sagaThrough: null, through: cr.through, throughDate: cr.throughDate };
     cr.draft = draft;
     let failed = null;
     try {
         for (const [k, b] of batches.entries()) {
+            chronJob.k = k + 1;
             toast(`Chronicle: writing volume ${k + 1} of ${batches.length}…`);
             const prev = draft.volumes.at(-1)?.text || cr.volumes.at(-1)?.text || cr.saga.slice(-3000);
             const n = cr.volumes.length + draft.volumes.length + 1;
@@ -1733,7 +1742,7 @@ async function writeChronicle() {
     } catch (e) {
         failed = e;
     } finally {
-        busy = false;
+        chronJob = null;
     }
     if (chatIdNow() !== chatId) return toast('The chronicle stopped because the chat changed. Open that chat again to review what was written.', 'warning');
     if (!draft.volumes.length) { delete cr.draft; await c.saveMetadata(); return toast(`Chronicle failed: ${failed?.message || 'nothing written'}`, 'error'); }
@@ -1744,6 +1753,7 @@ async function writeChronicle() {
 const area = (key, val, rows = 14) => `<textarea data-f="${key}" class="text_pole dme-area" rows="${rows}">${esc(val)}</textarea>`;
 
 async function reviewChronicleDraft() {
+    if (chronJob) return toast(`Still writing volume ${chronJob.k} of ${chronJob.n}; the review opens by itself when it's done.`);
     const c = ctx();
     const cr = chron(false);
     const draft = cr?.draft;
@@ -1802,7 +1812,8 @@ async function showChronicle() {
     const unwritten = chat.slice(through + 1).filter(isStoryMessage).length;
     let h = '<h3>📖 Chronicle</h3>';
     h += `<p class="dme-muted">${cr.volumes.length} volume${cr.volumes.length === 1 ? '' : 's'}${through >= 0 ? `, covering messages #0–#${through}` : ''}. ${unwritten ? `<b>${unwritten} story message${unwritten === 1 ? '' : 's'} not written up yet.</b>` : 'Up to date.'} Sasha sees ${sentCount()} story messages of the live chat.</p>`;
-    if (cr.draft?.volumes?.length) h += '<div class="dme-warn">A draft is waiting for review.</div>';
+    if (chronJob) h += `<div class="dme-warn">Writing volume ${chronJob.k} of ${chronJob.n}… The review opens by itself when it's done.</div>`;
+    else if (cr.draft?.volumes?.length) h += '<div class="dme-warn">A draft is waiting for review.</div>';
     if (cr.saga) h += `<details class="dme-spell"><summary><b>Saga</b> <span class="dme-muted">volumes 1–${cr.sagaThrough}, condensed</span></summary><div class="dme-pre">${esc(cr.saga)}</div></details>`;
     for (const v of [...cr.volumes].reverse()) {
         h += `<details class="dme-spell"><summary><b>Volume ${v.n}</b> ${esc(v.title)} <span class="dme-muted">${v.n <= cr.sagaThrough ? 'in the Saga' : 'sent in full'}</span></summary><div class="dme-pre">${esc(v.text)}</div></details>`;
@@ -1862,6 +1873,7 @@ async function copyChronicle() {
  */
 async function trimChat() {
     if (!S) return noCampaign();
+    if (chronJob) return toast('Wait for the chronicle to finish writing first.');
     const c = ctx();
     const chat = c.chat || [];
     const cr = chron(false);
