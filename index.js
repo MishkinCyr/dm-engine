@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.4.6';
+const VERSION = '0.10.0';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -367,10 +367,12 @@ function updateInjections() {
     if (!S) {
         c.setExtensionPrompt(INJECT_NOW, '', IN_CHAT, 1);
         c.setExtensionPrompt(INJECT_WORLD, '', IN_CHAT, 9999);
+        c.setExtensionPrompt(INJECT_STORY, '', IN_CHAT, 9998);
         return;
     }
     if (!S.meta.worldText || S.ledger.filter((e) => e.seq > S.meta.worldSeq).length > WORLD_REFRESH_AFTER) refreshWorld();
     c.setExtensionPrompt(INJECT_WORLD, S.meta.worldText, IN_CHAT, 9999, false, SYSTEM);
+    c.setExtensionPrompt(INJECT_STORY, buildStoryText(), IN_CHAT, 9998, false, SYSTEM);
     c.setExtensionPrompt(INJECT_NOW, buildNowText(), IN_CHAT, 1, false, SYSTEM);
 }
 
@@ -1517,6 +1519,401 @@ async function doSync() {
     await postNote(`🔁 <b>Synced:</b> ${esc(results.join(' · '))}`);
 }
 
+// ---------------------------------------------------------------- chronicle
+
+// The chronicle is the campaign's written history, kept in the chat's metadata and sent to the DM
+// as THE STORY SO FAR. With it, old messages can be hidden from the prompt without being forgotten.
+const INJECT_STORY = 'dm_engine_story';
+const CHRON_BATCH_CHARS = 50000;  // chat text per volume
+const CHRON_MSG_CHARS = 9000;     // longest single message passed to the chronicler
+const CHRON_KEEP_FULL = 3;        // the newest volumes are sent in full; older ones fold into the Saga
+const CHRON_FOLD_CHARS = 24000;   // fold once the full volumes grow past this
+const TRIM_KEEP = 12;             // story messages left visible after a trim
+
+function chron(create = false) {
+    const md = ctx().chatMetadata;
+    if (!md) return null;
+    if (!md.dme_chronicle) { if (!create) return null; md.dme_chronicle = {}; }
+    const cr = md.dme_chronicle;
+    cr.volumes = Array.isArray(cr.volumes) ? cr.volumes : [];
+    cr.saga = cr.saga || '';
+    cr.sagaThrough = Number(cr.sagaThrough) || 0;   // volumes 1..sagaThrough are folded into the Saga
+    cr.threads = cr.threads || '';
+    cr.through = Number.isInteger(cr.through) ? cr.through : -1;
+    return cr;
+}
+
+/** Index of the last chat message the chronicle covers, found again by date if messages moved. */
+function chronThrough(cr) {
+    const chat = ctx().chat || [];
+    if (!cr || cr.through < 0) return -1;
+    if (cr.throughDate && chat[cr.through]?.send_date !== cr.throughDate) {
+        const i = chat.findIndex((m) => m?.send_date === cr.throughDate);
+        if (i >= 0) return i;
+    }
+    return Math.min(cr.through, chat.length - 1);
+}
+
+const toolCallsOf = (m) => m?.extra?.tool_invocations || m?.extra?.dme_tool_invocations;
+const isEngineNote = (m) => m?.name === 'DM Engine';
+const isStoryMessage = (m) => m && !isEngineNote(m) && !Array.isArray(toolCallsOf(m)) && String(m.mes || '').trim() !== '';
+const SECRET_KEYS = /^(truth|secret|hidden)/i;
+
+function plainText(html) {
+    return String(html || '')
+        .replace(/<dm>[\s\S]*?<\/dm>/gi, '')
+        .replace(/<br\s*\/?>/gi, '\n').replace(/<\/p>/gi, '\n').replace(/<[^>]+>/g, '')
+        .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
+        .trim();
+}
+
+/** One chat message as the chronicler reads it. Hidden truths never go in. */
+function chronLine(m, i) {
+    if (!m) return '';
+    const calls = toolCallsOf(m);
+    if (Array.isArray(calls)) {
+        const parts = calls.filter((t) => t?.name !== 'dm_truth').map((t) => {
+            let a = t.parameters;
+            try { a = typeof a === 'string' ? JSON.parse(a) : a; } catch { /* keep as text */ }
+            if (a && typeof a === 'object') a = Object.fromEntries(Object.entries(a).filter(([k]) => !SECRET_KEYS.test(k)));
+            return `${t.name} ${JSON.stringify(a ?? {}).slice(0, 400)} → ${String(t.result ?? '').slice(0, 300)}`;
+        });
+        return parts.length ? `#${i} ENGINE (DM's tool calls): ${parts.join(' | ')}` : '';
+    }
+    let text = plainText(m.mes);
+    if (!text) return '';
+    if (text.length > CHRON_MSG_CHARS) text = `${text.slice(0, CHRON_MSG_CHARS)} […]`;
+    const who = isEngineNote(m) ? 'ENGINE' : m.is_user ? `PLAYER (${m.name})` : `DM (${m.name})`;
+    return `#${i} ${who}: ${text}`;
+}
+
+/** Split the chat after `from` into sections of about CHRON_BATCH_CHARS each. */
+function chronBatches(from) {
+    const chat = ctx().chat || [];
+    const batches = [];
+    let cur = null;
+    for (let i = Math.max(0, from); i < chat.length; i++) {
+        const line = chronLine(chat[i], i);
+        if (!line) continue;
+        if (!cur || cur.text.length + line.length > CHRON_BATCH_CHARS) { cur = { from: i, to: i, text: '' }; batches.push(cur); }
+        cur.text += (cur.text ? '\n\n' : '') + line;
+        cur.to = i;
+    }
+    // A short tail joins the section before it rather than making a thin volume.
+    if (batches.length > 1 && batches.at(-1).text.length < 8000) {
+        const tail = batches.pop();
+        const prev = batches.at(-1);
+        prev.text += `\n\n${tail.text}`; prev.to = tail.to;
+    }
+    for (const b of batches) {
+        const days = [];
+        for (let i = b.from; i <= b.to; i++) { const dd = chat[i]?.extra?.dme?.scene?.day; if (dd) days.push(dd); }
+        b.days = days.length ? [Math.min(...days), Math.max(...days)] : null;
+    }
+    return batches;
+}
+
+const CHRON_SYSTEM = 'You are the chronicler of a solo tabletop roleplaying campaign. You write the canonical record of what happened, which the game master will read instead of the old chat. You write a precise factual record, not fiction, and you never invent, guess, or embellish.';
+
+function chronPrompt(b, prevText, threads, volNo, isLast) {
+    const pc = S.pc.name || 'the player character';
+    const people = Object.values(S.people || {}).map((p) => p.name).filter(Boolean);
+    const dayNote = b.days ? `The engine's records place this section on Day ${b.days[0]}${b.days[1] !== b.days[0] ? ` to Day ${b.days[1]}` : ''}.` : '';
+    const nowNote = isLast ? ` As of the newest message it is Day ${S.scene.day}, Watch ${S.scene.watch}/6, at ${S.scene.location || 'an unrecorded place'}.` : '';
+    return `CAMPAIGN: ${pc} (${S.pc.cls || 'adventurer'}), played by the player; the DM runs everyone else.
+${people.length ? `NAMES ON RECORD (spell them this way): ${people.join(', ')}\n` : ''}
+END OF THE PREVIOUS VOLUME (for continuity only; do not repeat it):
+${prevText ? prevText.slice(-3000) : '(none: this is the first volume)'}
+
+OPEN THREADS AS LAST RECORDED:
+${threads || '(none yet)'}
+
+NEW CHAT SECTION, messages #${b.from} to #${b.to}, oldest first. ${dayNote}${nowNote}
+${b.text}
+
+TASK: write Volume ${volNo}, covering only the new section, then rewrite the open threads.
+
+Answer in exactly this form:
+
+### VOLUME
+Day X to Day Y: a short title
+(entries)
+
+### THREADS
+(the full, current list)
+
+THE VOLUME
+- Entries in time order. Start each scene on a new line with "Day N, <time of day or watch if known>, <place>:".
+- Past tense, third person, plain and specific. For each scene record: what ${pc} did and why; what the others said and did; deals and their exact terms, prices, promises, threats, names, and anything revealed (keep those lines close to verbatim); checks and attacks only where the outcome mattered, with the result; fights (who, how they went, injuries taken and dealt, kills, spells and resources used); what was gained, lost, spent, given, or left where; decisions and the reasons given; and how each person ${pc} dealt with left things (their attitude, what they want, what they now know about her).
+- Keep specifics: numbers, names, places, items, coin. Leave out scenery, weather, and repetition.
+- End the volume with "Rulings:" listing any ruling the DM or player settled (how a rule, ability, item, or house rule works at this table) and any retcon. Write "Rulings: none" if there were none.
+- As long as the section needs: usually 400 to 1200 words.
+
+THE THREADS (replace the old list: carry forward everything still true, update what changed, drop what is resolved), short bullets under these headings:
+Promises and debts · Deals and terms · People (one line each: stance toward ${pc}, last contact, what they want) · Enemies and who is hunting her · Her goals · Open questions she knows of · Her things not on her (where) · Lasting injuries and conditions · Rulings in force (keep every ruling from earlier lists)
+
+RULES
+- Only what the chat shows. PLAYER lines are what ${pc} said, did, or tried; DM lines are what happened.
+- OOC talk between player and DM is not an event. Apply its rulings, retcons, and corrections: record only the corrected version.
+- ENGINE lines are bookkeeping facts (tool calls, rests, sync notes); use them, but don't narrate the bookkeeping.
+- Never include hidden truths, secret motives, or the meaning of secret rolls that ${pc} has not learned in play.`;
+}
+
+function parseVolume(out) {
+    const t = String(out || '').replace(/\r/g, '');
+    const vi = t.search(/^#{1,4}\s*VOLUME\b.*$/mi);
+    const ti = t.search(/^#{1,4}\s*THREADS\b.*$/mi);
+    let vol = ti >= 0 ? t.slice(Math.max(0, vi), ti) : t.slice(Math.max(0, vi));
+    let thr = ti >= 0 ? t.slice(ti) : '';
+    vol = vol.replace(/^#{1,4}\s*VOLUME\b.*\n?/i, '').trim();
+    thr = thr.replace(/^#{1,4}\s*THREADS\b.*\n?/i, '').trim();
+    const title = (vol.split('\n')[0] || '').replace(/^[#*\s]+|[*\s]+$/g, '').slice(0, 120);
+    return { title, text: vol, threads: thr };
+}
+
+function sagaPrompt(saga, volumes, threads) {
+    return `SAGA SO FAR:
+${saga || '(empty: start it)'}
+
+VOLUMES TO FOLD IN:
+${volumes.map((v) => `VOLUME ${v.n}:\n${v.text}`).join('\n\n')}
+
+CURRENT OPEN THREADS (for reference):
+${threads || '(none)'}
+
+TASK: rewrite the Saga so it includes these volumes. The Saga is the condensed canonical history of the campaign: chronological, grouped by day ranges, past tense, plain.
+- Keep every named person, place, faction, and item that matters; every deal, debt, promise, betrayal, kill, injury, and scar; anything learned; and every ruling (in a "Rulings:" list at the end).
+- Compress moment-to-moment action into outcomes. Keep a line of dialogue only when it set terms or revealed something.
+- Under 3000 words. Never drop a fact that could still matter.
+Answer with the Saga text only.`;
+}
+
+const chatIdNow = () => { const c = ctx(); return typeof c.getCurrentChatId === 'function' ? c.getCurrentChatId() : (c.chatId ?? null); };
+
+async function writeChronicle() {
+    if (!S) return noCampaign();
+    if (busy) return toast('Busy with another job; try again in a moment.', 'warning');
+    const c = ctx();
+    const cr = chron(true);
+    if (cr.draft?.volumes?.length) return reviewChronicleDraft();
+    const batches = chronBatches(chronThrough(cr) + 1);
+    if (!batches.length) return toast('The chronicle is up to date.', 'success');
+    const go = await c.callGenericPopup(`<div class="dme-wrap"><h3>📖 Write the chronicle</h3><p>${batches.length} new volume${batches.length > 1 ? 's' : ''}, covering messages #${batches[0].from} to #${batches.at(-1).to}.</p><p class="dme-muted">About a minute per volume. Stay on this chat while it runs; you'll review every volume before it's saved.</p></div>`, c.POPUP_TYPE.CONFIRM, '', { okButton: 'Write', cancelButton: 'Cancel' });
+    if (go !== c.POPUP_RESULT.AFFIRMATIVE) return;
+    const chatId = chatIdNow();
+    const chat = c.chat;
+    busy = true;
+    const draft = { volumes: [], threads: cr.threads, saga: null, sagaThrough: null, through: cr.through, throughDate: cr.throughDate };
+    cr.draft = draft;
+    let failed = null;
+    try {
+        for (const [k, b] of batches.entries()) {
+            toast(`Chronicle: writing volume ${k + 1} of ${batches.length}…`);
+            const prev = draft.volumes.at(-1)?.text || cr.volumes.at(-1)?.text || cr.saga.slice(-3000);
+            const n = cr.volumes.length + draft.volumes.length + 1;
+            const v = parseVolume(await askAI(CHRON_SYSTEM, chronPrompt(b, prev, draft.threads, n, k === batches.length - 1), 12000));
+            if (chatIdNow() !== chatId) throw new Error('the chat changed while it was writing');
+            if (v.text.length < 80) throw new Error('the AI returned no usable volume');
+            draft.volumes.push({ n, from: b.from, to: b.to, days: b.days, title: v.title, text: v.text });
+            if (v.threads) draft.threads = v.threads;
+            draft.through = b.to;
+            draft.throughDate = chat[b.to]?.send_date;
+            await c.saveMetadata();
+        }
+        const full = [...cr.volumes.filter((v) => v.n > cr.sagaThrough), ...draft.volumes];
+        const chars = full.reduce((a, v) => a + v.text.length, 0);
+        if (full.length > CHRON_KEEP_FULL && (chars > CHRON_FOLD_CHARS || full.length > CHRON_KEEP_FULL + 2)) {
+            const fold = full.slice(0, full.length - CHRON_KEEP_FULL);
+            toast('Chronicle: condensing older volumes into the Saga…');
+            const saga = String(await askAI(CHRON_SYSTEM, sagaPrompt(cr.saga, fold, draft.threads), 12000)).trim();
+            if (chatIdNow() !== chatId) throw new Error('the chat changed while it was writing');
+            if (saga.length > 200) { draft.saga = saga; draft.sagaThrough = fold.at(-1).n; }
+        }
+        await c.saveMetadata();
+    } catch (e) {
+        failed = e;
+    } finally {
+        busy = false;
+    }
+    if (chatIdNow() !== chatId) return toast('The chronicle stopped because the chat changed. Open that chat again to review what was written.', 'warning');
+    if (!draft.volumes.length) { delete cr.draft; await c.saveMetadata(); return toast(`Chronicle failed: ${failed?.message || 'nothing written'}`, 'error'); }
+    if (failed) toast(`Chronicle stopped early (${failed.message}). Review and save what was written, then press Write again to continue.`, 'warning');
+    await reviewChronicleDraft();
+}
+
+const area = (key, val, rows = 14) => `<textarea data-f="${key}" class="text_pole dme-area" rows="${rows}">${esc(val)}</textarea>`;
+
+async function reviewChronicleDraft() {
+    const c = ctx();
+    const cr = chron(false);
+    const draft = cr?.draft;
+    if (!draft?.volumes?.length) return toast('No draft to review.');
+    let h = `<h3>📖 Review the new chronicle</h3><p class="dme-muted">Correct anything wrong or missing, then Save. Cancel keeps the draft for later.</p>`;
+    draft.volumes.forEach((v, i) => { h += `<h3>Volume ${v.n} <span class="dme-muted">messages #${v.from}–#${v.to}</span></h3>${area(`v${i}`, v.text)}`; });
+    if (draft.saga !== null) h += `<h3>Saga <span class="dme-muted">volumes 1–${draft.sagaThrough}, condensed</span></h3><p class="dme-muted">Older volumes are kept, but Sasha reads this instead of them.</p>${area('saga', draft.saga)}`;
+    h += `<h3>Open threads, standing facts & rulings</h3>${area('threads', draft.threads, 12)}`;
+    h += `<label class="dme-op"><input type="checkbox" data-f="discard"> Throw this draft away instead</label>`;
+    const r = await formPopup(h, { okText: 'Save' });
+    if (!r) return toast('Draft kept. Open 📖 Chronicle to finish reviewing it.');
+    if (r.fields.discard) { delete cr.draft; await c.saveMetadata(); return toast('Draft discarded.'); }
+    draft.volumes.forEach((v, i) => {
+        v.text = String(r.fields[`v${i}`] ?? v.text).trim();
+        v.title = (v.text.split('\n')[0] || '').replace(/^[#*\s]+|[*\s]+$/g, '').slice(0, 120);
+    });
+    cr.volumes.push(...draft.volumes.filter((v) => v.text));
+    if (draft.saga !== null) { cr.saga = String(r.fields.saga ?? draft.saga).trim(); cr.sagaThrough = draft.sagaThrough; }
+    cr.threads = String(r.fields.threads ?? draft.threads).trim();
+    cr.through = draft.through;
+    cr.throughDate = draft.throughDate;
+    delete cr.draft;
+    await c.saveMetadata();
+    updateInjections();
+    const left = chronBatches(cr.through + 1).length;
+    toast(`Chronicle saved through message #${cr.through}.${left ? ' More is left to write: press Write again.' : ''}`, 'success');
+}
+
+function buildStoryText() {
+    const cr = chron(false);
+    if (!cr || (!cr.volumes.length && !cr.saga && !cr.threads)) return '';
+    const L = ['[THE STORY SO FAR: the canonical record of this campaign, written from the full chat. It outranks your memory and continues [DATA: CHRONICLE]; where that entry says no sessions have been played, this record supersedes it. Older messages may be hidden from you; this record replaces them. The live chat that follows picks up from its end and may overlap its last scene.]'];
+    if (cr.saga) L.push(`SAGA (volumes 1–${cr.sagaThrough}, condensed):\n${cr.saga}`);
+    for (const v of cr.volumes.filter((x) => x.n > cr.sagaThrough)) L.push(`VOLUME ${v.n}:\n${v.text}`);
+    if (cr.threads) L.push(`OPEN THREADS, STANDING FACTS & RULINGS (current):\n${cr.threads}`);
+    L.push('[END OF THE STORY SO FAR]');
+    return L.join('\n\n');
+}
+
+function chronicleFullText(cr) {
+    const L = [`THE CHRONICLE OF ${String(S?.pc?.name || 'THE CAMPAIGN').toUpperCase()}`];
+    if (cr.saga) L.push(`SAGA (volumes 1–${cr.sagaThrough}, condensed)\n${cr.saga}`);
+    for (const v of cr.volumes) L.push(`VOLUME ${v.n} (messages #${v.from}–#${v.to})\n${v.text}`);
+    if (cr.threads) L.push(`OPEN THREADS, STANDING FACTS & RULINGS\n${cr.threads}`);
+    return L.join('\n\n');
+}
+
+const sentCount = () => (ctx().chat || []).filter((m) => isStoryMessage(m) && !m.is_system).length;
+
+async function showChronicle() {
+    if (!S) return noCampaign();
+    const c = ctx();
+    const cr = chron(false) || { volumes: [], saga: '', threads: '', through: -1, sagaThrough: 0 };
+    const chat = c.chat || [];
+    const through = chronThrough(cr);
+    const unwritten = chat.slice(through + 1).filter(isStoryMessage).length;
+    let h = '<h3>📖 Chronicle</h3>';
+    h += `<p class="dme-muted">${cr.volumes.length} volume${cr.volumes.length === 1 ? '' : 's'}${through >= 0 ? `, covering messages #0–#${through}` : ''}. ${unwritten ? `<b>${unwritten} story message${unwritten === 1 ? '' : 's'} not written up yet.</b>` : 'Up to date.'} Sasha sees ${sentCount()} story messages of the live chat.</p>`;
+    if (cr.draft?.volumes?.length) h += '<div class="dme-warn">A draft is waiting for review.</div>';
+    if (cr.saga) h += `<details class="dme-spell"><summary><b>Saga</b> <span class="dme-muted">volumes 1–${cr.sagaThrough}, condensed</span></summary><div class="dme-pre">${esc(cr.saga)}</div></details>`;
+    for (const v of [...cr.volumes].reverse()) {
+        h += `<details class="dme-spell"><summary><b>Volume ${v.n}</b> ${esc(v.title)} <span class="dme-muted">${v.n <= cr.sagaThrough ? 'in the Saga' : 'sent in full'}</span></summary><div class="dme-pre">${esc(v.text)}</div></details>`;
+    }
+    if (cr.threads) h += `<h3>Open threads, standing facts & rulings</h3><div class="dme-pre">${esc(cr.threads)}</div>`;
+    if (!cr.volumes.length && !cr.draft) h += '<p>Nothing written yet. <b>Write</b> reads the whole chat and drafts the history in volumes for you to check.</p>';
+    const r = await c.callGenericPopup(`<div class="dme-wrap">${h}</div>`, c.POPUP_TYPE.TEXT, '', {
+        wide: true, large: true, allowVerticalScrolling: true, leftAlign: true, okButton: false, cancelButton: 'Close',
+        customButtons: [{ text: cr.draft?.volumes?.length ? '📝 Review draft' : '✍️ Write', result: 3001 }, { text: '✏️ Edit', result: 3002 }, { text: '✂️ Trim chat', result: 3003 }, { text: '📋 Copy all', result: 3004 }],
+    });
+    if (r === 3001) return writeChronicle();
+    if (r === 3002) return editChronicle();
+    if (r === 3003) return trimChat();
+    if (r === 3004) return copyChronicle();
+}
+
+async function editChronicle() {
+    const c = ctx();
+    const cr = chron(false);
+    if (!cr || (!cr.volumes.length && !cr.saga && !cr.threads)) return toast('Nothing written yet.');
+    const full = cr.volumes.filter((v) => v.n > cr.sagaThrough);
+    let h = '<h3>✏️ Edit the chronicle</h3><p class="dme-muted">This is what Sasha reads as the story so far.</p>';
+    if (cr.saga) h += `<h3>Saga</h3>${area('saga', cr.saga)}`;
+    full.forEach((v) => { h += `<h3>Volume ${v.n}</h3>${area(`v${v.n}`, v.text)}`; });
+    h += `<h3>Open threads, standing facts & rulings</h3>${area('threads', cr.threads, 12)}`;
+    h += '<label class="dme-op"><input type="checkbox" data-f="reset"> Start the chronicle over: delete every volume and write it again from the first message</label>';
+    const r = await formPopup(h);
+    if (!r) return;
+    if (r.fields.reset) {
+        const sure = await c.callGenericPopup('<div class="dme-wrap"><p>Delete the whole chronicle? Hidden messages stay hidden; unhide them under ✂️ Trim chat if you want Sasha to see them again.</p></div>', c.POPUP_TYPE.CONFIRM, '', { okButton: 'Delete', cancelButton: 'Keep' });
+        if (sure !== c.POPUP_RESULT.AFFIRMATIVE) return;
+        delete c.chatMetadata.dme_chronicle;
+        await c.saveMetadata();
+        updateInjections();
+        return toast('Chronicle cleared.');
+    }
+    if (cr.saga) cr.saga = String(r.fields.saga ?? cr.saga).trim();
+    for (const v of full) v.text = String(r.fields[`v${v.n}`] ?? v.text).trim();
+    cr.threads = String(r.fields.threads ?? '').trim();
+    await c.saveMetadata();
+    updateInjections();
+    toast('Chronicle saved.', 'success');
+}
+
+async function copyChronicle() {
+    const cr = chron(false);
+    if (!cr?.volumes?.length && !cr?.saga) return toast('Nothing written yet.');
+    const text = chronicleFullText(cr);
+    try { await navigator.clipboard.writeText(text); return toast('Chronicle copied.', 'success'); } catch { /* fall through */ }
+    await popup(`<h3>📋 Chronicle</h3><p class="dme-muted">Copying was blocked; select the text below and copy it.</p><textarea class="text_pole dme-area" rows="20" readonly>${esc(text)}</textarea>`);
+}
+
+/**
+ * Hide old messages from the prompt. Only messages the chronicle already covers are hidden,
+ * and only ones this engine hid are ever unhidden. Old tool calls are hidden too: SillyTavern
+ * sends tool-call messages even when they are marked hidden, so their calls are set aside.
+ */
+async function trimChat() {
+    if (!S) return noCampaign();
+    const c = ctx();
+    const chat = c.chat || [];
+    const cr = chron(false);
+    const through = chronThrough(cr);
+    const hiddenNow = chat.filter((m) => m?.extra?.dme_hidden).length;
+    let h = '<h3>✂️ Trim the chat</h3>';
+    h += `<p>Sasha now sees <b>${sentCount()}</b> story messages. The chronicle covers messages up to <b>#${through}</b>${through < 0 ? ' (nothing yet: write it first)' : ''}.</p>`;
+    h += `<p>Keep the last <input type="number" data-f="keep" value="${TRIM_KEEP}" min="2" max="200" class="text_pole dme-num"> story messages visible.</p>`;
+    h += '<p class="dme-muted">Hidden messages stay in the chat (shown with a ghost icon) and can be brought back here. The sheet and the world are not affected.</p>';
+    if (hiddenNow) h += `<label class="dme-op"><input type="checkbox" data-f="unhide"> Unhide the ${hiddenNow} message${hiddenNow === 1 ? '' : 's'} the engine hid</label>`;
+    const r = await formPopup(h, { okText: 'Apply', wide: false });
+    if (!r) return;
+    let n = 0;
+    if (r.fields.unhide) {
+        for (const m of chat) {
+            if (!m?.extra?.dme_hidden) continue;
+            m.is_system = !!m.extra.dme_was_system;
+            if (m.extra.dme_tool_invocations) { m.extra.tool_invocations = m.extra.dme_tool_invocations; delete m.extra.dme_tool_invocations; }
+            delete m.extra.dme_hidden;
+            delete m.extra.dme_was_system;
+            n++;
+        }
+    } else {
+        const keep = Math.max(2, Number(r.fields.keep) || TRIM_KEEP);
+        let start = chat.length, seen = 0;
+        for (let i = chat.length - 1; i >= 0 && seen < keep; i--) { if (isStoryMessage(chat[i])) { seen++; start = i; } }
+        const cut = Math.min(start - 1, through);
+        const uncovered = chat.slice(through + 1, start).filter(isStoryMessage).length;
+        for (let i = 0; i <= cut; i++) {
+            const m = chat[i];
+            if (!m || isEngineNote(m) || m.extra?.dme_hidden) continue;
+            const wasSystem = !!m.is_system;
+            if (Array.isArray(m.extra?.tool_invocations)) {
+                m.extra.dme_tool_invocations = m.extra.tool_invocations;
+                delete m.extra.tool_invocations;
+            } else if (m.is_system) continue;
+            m.is_system = true;
+            m.extra = m.extra || {};
+            m.extra.dme_hidden = true;
+            m.extra.dme_was_system = wasSystem;
+            n++;
+        }
+        if (uncovered) toast(`${uncovered} older message${uncovered === 1 ? ' is' : 's are'} not in the chronicle yet, so ${uncovered === 1 ? 'it was' : 'they were'} kept. Write the chronicle, then trim again.`, 'warning');
+    }
+    if (!n) return toast('Nothing to change.');
+    await c.saveChat();
+    if (typeof c.reloadCurrentChat === 'function') await c.reloadCurrentChat();
+    loadStateFromChat();
+    updateInjections();
+    toast(`${r.fields.unhide ? 'Unhid' : 'Hid'} ${n} message${n === 1 ? '' : 's'}. Sasha now sees ${sentCount()} story messages.`, 'success');
+}
+
 // ---------------------------------------------------------------- setup
 
 async function loadPreset(file) {
@@ -1722,7 +2119,7 @@ async function openHub() {
     const c = ctx();
     const buttons = [
         ['📜 Sheet', showSheet], ['✨ Spells, maneuvers & uses', showSpells], ['👥 People', showPeople], ['🌍 World', showWorld],
-        ['🛏️ Rest', doRest], ['🌅 New day', doNewDay], ['🔁 Sync', doSync], ['🔒 Truths', showTruths], ['⚙️ Setup', showSetup],
+        ['🛏️ Rest', doRest], ['🌅 New day', doNewDay], ['🔁 Sync', doSync], ['📖 Chronicle', showChronicle], ['✂️ Trim chat', trimChat], ['🔒 Truths', showTruths], ['⚙️ Setup', showSetup],
         ['🔄 Reload chat', reloadChat],
     ];
     const id = `dme_hub_${Date.now()}`;
@@ -1793,6 +2190,8 @@ function registerCommands() {
     cmd('dm-newday', doNewDay, 'Begin a new day: the engine rolls the world.');
     cmd('dm-sync', doSync, 'Check the sheet against the recent story.');
     cmd('dm-setup', showSetup, 'DM Engine setup.');
+    cmd('dm-chronicle', showChronicle, 'Open the chronicle: the written story so far.');
+    cmd('dm-trim', trimChat, 'Hide old messages the chronicle already covers.');
 }
 
 // ---------------------------------------------------------------- events
@@ -1902,7 +2301,7 @@ function onGenerationEnded() {
 }
 
 // exposed for testing and power users
-globalThis.DMEngine = { get state() { return S; }, set state(v) { S = v; }, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld };
+globalThis.DMEngine = { get state() { return S; }, set state(v) { S = v; }, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle };
 
 jQuery(async () => {
     const c = ctx();

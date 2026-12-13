@@ -15,12 +15,15 @@ Game state, DM tools, paper-sheet popups, and a world that moves on its own, for
 
 - **Mind:** Strain and Scars with mending clocks, on the sheet and in the DM's record; the DM updates them with dm_mind.
 
+- **📖 Chronicle:** the AI reads the whole chat in sections and drafts a detailed history in volumes, plus a running list of open threads and rulings. You review every volume before it is saved. The DM reads it as THE STORY SO FAR; older volumes fold into a condensed Saga. Hidden truths stay out.
+- **✂️ Trim chat:** hides old messages the chronicle already covers (old tool calls too), keeping the last few. Nothing is deleted, and the engine can unhide what it hid.
+
 ## Install
 Extensions → Install extension → `https://github.com/MishkinCyr/dm-engine` → Install.
 Requires Chat Completion with **Enable function calling** on (AI Response Configuration).
 
 ## Commands
-`/dm`, `/dm-sheet`, `/dm-spells`, `/dm-people`, `/dm-world`, `/dm-rest`, `/dm-newday`, `/dm-sync`, `/dm-setup`
+`/dm`, `/dm-sheet`, `/dm-spells`, `/dm-people`, `/dm-world`, `/dm-rest`, `/dm-newday`, `/dm-sync`, `/dm-chronicle`, `/dm-trim`, `/dm-setup`
 
 ## Legal
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode. Spell data structured by the [5e-bits/5e-database](https://github.com/5e-bits/5e-database) project (MIT).
