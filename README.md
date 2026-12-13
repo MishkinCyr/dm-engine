@@ -5,7 +5,7 @@ Game state, DM tools, paper-sheet popups, and a world that moves on its own, for
 - **State lives in the chat.** Every change is snapshotted onto a chat message, so swipes, deletes, and branches always match the story.
 - **The DM changes state with silent tools** (function calling: one request per turn; the DM writes the reply, then records): scene and time, HP and conditions, limited uses, inventory and coin, spells, people, clocks and threats, hidden truths (write-once), World Fronts, and combat.
 - **The DM reads state automatically**: a campaign record near the top of the chat (cache-friendly) and a short CURRENT STATE block just before the newest message.
-- **You open it when you need it**: icons by the chat box (📜 sheet, ✨ spells & uses, 👥 people, 🌍 world, 🎲 menu). Every popup has ✏️ Edit.
+- **You open it when you need it**: two icons by the chat box: 🎲 roll, and the d20 menu (sheet, spells & uses, people, world, rest, new day, chronicle…). Every popup has ✏️ Edit.
 - **Spells**: the full 2024 free-rules spell list (SRD 5.2, 339 spells) to pick from, plus your own custom spells and house-ruled versions of any spell. The DM gets the rules text of the spells your character knows.
 - **New campaign**: describe the start in plain words; the engine reads your persona and builds the sheet for you to check.
 - **🌅 New day**: the engine rolls the world's dice (Chaos, World Front tick, Town Event, World Knocks). World Fronts start empty and grow from random seeds, written by the AI, until five are active.
@@ -18,12 +18,16 @@ Game state, DM tools, paper-sheet popups, and a world that moves on its own, for
 - **📖 Chronicle:** the AI reads the whole chat in sections and drafts a detailed history in volumes, plus a running list of open threads and rulings. You review every volume before it is saved. The DM reads it as THE STORY SO FAR; older volumes fold into a condensed Saga. Hidden truths stay out.
 - **✂️ Trim chat:** hides old messages the chronicle already covers (old tool calls too), keeping the last few. Nothing is deleted, and the engine can unhide what it hid.
 
+- **🎲 Rolls (0.11):** the DM asks for a roll with `dm_check`; the 🎲 by the chat box glows and you tap it. The engine rolls from your roll sheet (bonuses, the sheet's own advantage, Elven Accuracy, Lucky, conditions, exhaustion), works out attack damage with the house crit rule (dice and modifiers doubled, Sneak Attack dice once), and locks the result: a request is never rolled twice, an unasked roll of the same thing is the same roll until the DM replies, and deleting a roll note doesn't free a reroll (the log lives in the chat's metadata). Optional setting: accept typed totals from another roller, marked unverified.
+- **NPC dice (0.11):** `dm_roll` rolls NPC checks, saves, attacks and initiative from bonuses on record (`dm_person` build). A bonus is recorded once and never drifts; the dice show in the tool note (secret ones only under 🔒 Truths). The DM's other dice come from a pool the engine makes once per player message and keeps.
+- **Encounters (0.11):** `dm_encounter` rolls encounter checks per watch and whole encounters (type, who, threat, composition, Edge, doing, twist, stat rows) from the campaign's tables. `dm_combat start` needs a built encounter or foes with builds, fills each foe's row from its CR, and rolls their initiative.
+
 ## Install
 Extensions → Install extension → `https://github.com/MishkinCyr/dm-engine` → Install.
 Requires Chat Completion with **Enable function calling** on (AI Response Configuration).
 
 ## Commands
-`/dm`, `/dm-sheet`, `/dm-spells`, `/dm-people`, `/dm-world`, `/dm-rest`, `/dm-newday`, `/dm-sync`, `/dm-chronicle`, `/dm-trim`, `/dm-setup`
+`/dm`, `/dm-roll`, `/dm-sheet`, `/dm-spells`, `/dm-people`, `/dm-world`, `/dm-rest`, `/dm-newday`, `/dm-sync`, `/dm-chronicle`, `/dm-trim`, `/dm-setup`
 
 ## Legal
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode. Spell data structured by the [5e-bits/5e-database](https://github.com/5e-bits/5e-database) project (MIT).

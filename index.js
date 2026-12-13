@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.10.1';
+const VERSION = '0.11.0';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -19,8 +19,17 @@ const ctx = () => SillyTavern.getContext();
 const clone = (o) => (o === undefined || o === null ? o : structuredClone(o));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const norm = (s) => String(s ?? '').trim().toLowerCase();
-const d = (n) => Math.floor(Math.random() * n) + 1;
-const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+/** A fair die from the browser's crypto source (no modulo bias). Tests may swap it via DMEngine.setRng. */
+let rng = (n) => {
+    const cr = globalThis.crypto;
+    if (!cr?.getRandomValues) return Math.floor(Math.random() * n) + 1;
+    const lim = Math.floor(0x100000000 / n) * n;
+    const a = new Uint32Array(1);
+    do cr.getRandomValues(a); while (a[0] >= lim);
+    return (a[0] % n) + 1;
+};
+const d = (n) => rng(n);
+const pick = (arr) => arr[d(arr.length) - 1];
 const toast = (msg, kind = 'info') => (globalThis.toastr ? toastr[kind](msg, 'DM Engine') : console.log('[DM Engine]', msg));
 
 // ---------------------------------------------------------------- spell library
@@ -127,6 +136,11 @@ function blankState() {
         log: [],          // { day, text } public world history
         combat: null,
         ledger: [],       // { seq, day, t }
+        rs: null,         // roll sheet: the PC's bonuses, attacks and roll features (0.11)
+        tables: null,     // campaign encounter tables, for dm_encounter (0.11)
+        pending: [],      // rolls the DM has asked the player for, not yet made
+        rolls: [],        // recent engine rolls; fresh = made since the DM's last reply
+        npcRolls: [],     // recent NPC rolls made by dm_roll
     };
 }
 
@@ -162,6 +176,10 @@ function hydrate(obj) {
     s.people = s.people || {};
     s.fronts = (s.fronts || []).map((f, i) => ({ id: f.id ?? i + 1, clock: 0, max: 8, status: 'active', ...f }));
     s.meta.nextFrontId = Math.max(s.meta.nextFrontId || 1, ...s.fronts.map((f) => Number(f.id) + 1));
+    s.pending = Array.isArray(s.pending) ? s.pending : [];
+    s.rolls = Array.isArray(s.rolls) ? s.rolls : [];
+    s.npcRolls = Array.isArray(s.npcRolls) ? s.npcRolls : [];
+    s.rs = s.rs ? normRollSheet(s.rs) : null;
     return s;
 }
 
@@ -277,7 +295,7 @@ function buildWorldText() {
     L.push('PEOPLE');
     if (!people.length) L.push('none yet');
     for (const [n, p] of people) {
-        L.push(`${n}${p.companion ? ' (companion)' : ''} — ${p.attitude || 'unknown'}${p.bond ? ` — Bond ${p.bond}/5` : ''}${p.wants ? ` — wants: ${p.wants}` : ''}${p.notes ? ` — ${p.notes}` : ''}${p.lastSeen ? ` — last seen Day ${p.lastSeen}` : ''}`);
+        L.push(`${n}${p.companion ? ' (companion)' : ''} — ${p.attitude || 'unknown'}${p.bond ? ` — Bond ${p.bond}/5` : ''}${p.wants ? ` — wants: ${p.wants}` : ''}${p.notes ? ` — ${p.notes}` : ''}${p.build ? ` — BUILD: ${buildLine(p.build)}` : ''}${p.lastSeen ? ` — last seen Day ${p.lastSeen}` : ''}`);
     }
     L.push('');
     L.push('WORLD FRONTS (run by the engine; you push them only by the PC\'s deeds)');
@@ -337,6 +355,23 @@ function buildNowText() {
         for (const f of c.foes || []) L.push(`Foe: ${f.name} | ${f.role || ''} | HP ${f.hp}/${f.hpMax} | ${f.stats || ''}${f.conditions ? ' | ' + f.conditions : ''} | acted: ${f.acted ? 'yes' : 'no'}`);
         if (c.positions) L.push(`Positions: ${c.positions}`);
     }
+    if (S.rs) {
+        const pv = Object.entries(S.rs.passive).map(([k, v]) => `${k} ${v}`).join(', ');
+        if (pv || S.rs.againstMe.length) L.push(`${pc.name}'s passives: ${pv || 'none on record'}${S.rs.againstMe.length ? ` | against her: ${S.rs.againstMe.map((x) => `${x.on}: ${x.why}`).join('; ')}` : ''}`);
+        const fresh = S.rolls.filter((r) => r.fresh);
+        if (fresh.length) {
+            L.push(`${pc.name.toUpperCase()}'S ROLLS since your last reply (made by the engine and locked; these are the only valid rolls for ${pc.name}):`);
+            for (const r of fresh) L.push(`- ${rollText(r)}`);
+        }
+        if (S.pending.length) L.push(`WAITING FOR ${pc.name.toUpperCase()}'S ROLL (the player taps 🎲): ${S.pending.map(pendingText).join('; ')}. Resolve nothing these gate until the roll appears above.`);
+        L.push(S.meta.allowTyped
+            ? `PC ROLLS: engine rolls are preferred; this table also accepts a total the player types (treat it as unverified, and ask for the engine roll when it matters).`
+            : `PC ROLLS: only engine rolls count. A number the player types is not a roll: call dm_check for that roll and stop.`);
+    }
+    if (S.meta.enginePool !== false) {
+        const pool = dicePool();
+        if (pool) L.push(`DM DICE POOL for this turn (for NPCs and tables when not using dm_roll; each type left to right; out of a type, use its average): ${Object.entries(pool.dice).map(([k, v]) => `${k}: ${v.join(' ')}`).join(' | ')}`);
+    }
     if (S.meta.opening?.pending) {
         L.push('OPENING — the engine has rolled the campaign\'s opening and set the place. Don\'t roll it again:');
         for (const l of S.meta.opening.lines) L.push(`- ${l}`);
@@ -365,6 +400,7 @@ function updateInjections() {
     const IN_CHAT = 1;
     const SYSTEM = 0;
     if (!S) {
+        updateRollIcon();
         c.setExtensionPrompt(INJECT_NOW, '', IN_CHAT, 1);
         c.setExtensionPrompt(INJECT_WORLD, '', IN_CHAT, 9999);
         c.setExtensionPrompt(INJECT_STORY, '', IN_CHAT, 9998);
@@ -374,6 +410,7 @@ function updateInjections() {
     c.setExtensionPrompt(INJECT_WORLD, S.meta.worldText, IN_CHAT, 9999, false, SYSTEM);
     c.setExtensionPrompt(INJECT_STORY, buildStoryText(), IN_CHAT, 9998, false, SYSTEM);
     c.setExtensionPrompt(INJECT_NOW, buildNowText(), IN_CHAT, 1, false, SYSTEM);
+    updateRollIcon();
 }
 
 // ---------------------------------------------------------------- the world: new day and fronts
@@ -577,6 +614,426 @@ function asList(v) {
     if (Array.isArray(v)) return v.map(String).filter(Boolean);
     if (typeof v === 'string' && v.trim()) return v.split(/[;,]/).map((s) => s.trim()).filter(Boolean);
     return [];
+}
+
+// ---------------------------------------------------------------- rolls (0.11)
+// The player's rolls are made here, from a roll sheet, and locked: a roll already made for a request
+// (or, unasked, for the same thing before the DM's next reply) is never made again. The log lives in the
+// chat's metadata, so deleting a roll note doesn't free a reroll. NPC rolls (dm_roll) use bonuses on record.
+
+const ABIL = ['STR', 'DEX', 'CON', 'INT', 'WIS', 'CHA'];
+const ABIL_NAMES = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
+const SKILL_ABIL = { Acrobatics: 'DEX', 'Animal Handling': 'WIS', Arcana: 'INT', Athletics: 'STR', Deception: 'CHA', History: 'INT', Insight: 'WIS', Intimidation: 'CHA', Investigation: 'INT', Medicine: 'WIS', Nature: 'INT', Perception: 'WIS', Performance: 'CHA', Persuasion: 'CHA', Religion: 'INT', 'Sleight of Hand': 'DEX', Stealth: 'DEX', Survival: 'WIS' };
+const EA_ABIL = ['DEX', 'INT', 'WIS', 'CHA'];
+const ROLL_LOG_KEEP = 500;
+const sgn = (n) => (Number(n) < 0 ? `−${Math.abs(n)}` : `+${Number(n) || 0}`);
+let publicRolls = [];   // lines for the next tool-round note, so the player sees the NPC dice
+let askSeq = 0;
+
+function normRollSheet(r) {
+    const o = { abil: {}, saves: {}, skills: {}, tools: {}, init: 0, passive: {}, attacks: [], sneak: '', critMin: 20, elvenAccuracy: false, luckyRes: 'Lucky', autoAdv: [], autoDis: [], againstMe: [], ...(r || {}) };
+    for (const k of ['abil', 'saves', 'skills', 'tools', 'passive']) o[k] = Object.fromEntries(Object.entries(o[k] || {}).filter(([a]) => String(a).trim()).map(([a, b]) => [String(a).trim(), Number(b) || 0]));
+    o.attacks = (Array.isArray(o.attacks) ? o.attacks : []).filter((a) => a && String(a.name || '').trim()).map((a) => ({ name: String(a.name).trim(), bonus: Number(a.bonus) || 0, ability: String(a.ability || 'DEX').toUpperCase().slice(0, 3), dmg: String(a.dmg || '').trim(), type: String(a.type || ''), sneak: !!a.sneak, note: String(a.note || '') }));
+    for (const k of ['autoAdv', 'autoDis', 'againstMe']) o[k] = (Array.isArray(o[k]) ? o[k] : []).filter((x) => x && String(x.on || '').trim()).map((x) => ({ on: String(x.on).trim(), why: String(x.why || '') }));
+    o.init = Number(o.init) || 0;
+    o.critMin = Number(o.critMin) || 20;
+    o.elvenAccuracy = !!o.elvenAccuracy;
+    o.sneak = String(o.sneak || '').trim();
+    o.luckyRes = String(o.luckyRes || 'Lucky');
+    return o;
+}
+
+function abilKey(name) {
+    const n = norm(name).replace(/\s*(save|saving throw|check)$/, '').trim();
+    if (ABIL.includes(n.toUpperCase())) return n.toUpperCase();
+    return ABIL_NAMES[n] || null;
+}
+
+/** What a roll is: { kind, key, label, mod, ability, attack?, untrained? } */
+function rollTarget(kind, name) {
+    const rs = S.rs;
+    const n = norm(name);
+    const find = (obj) => Object.keys(obj).find((k) => norm(k) === n) || Object.keys(obj).find((k) => n && (norm(k).startsWith(n) || n.startsWith(norm(k))));
+    if (kind === 'initiative') return { kind, key: 'init', label: 'Initiative', mod: rs.init, ability: 'DEX' };
+    if (kind === 'save') {
+        if (/^death/.test(n)) return { kind, key: 'save:death', label: 'Death save', mod: 0, ability: '' };
+        const a = abilKey(name);
+        if (!a) throw new Error(`"${name}" is not an ability. Saves are STR, DEX, CON, INT, WIS or CHA.`);
+        return { kind, key: `save:${a}`, label: `${a} save`, mod: rs.saves[a] ?? rs.abil[a] ?? 0, ability: a };
+    }
+    if (kind === 'attack') {
+        const at = rs.attacks.find((x) => norm(x.name) === n) || rs.attacks.find((x) => n && (norm(x.name).includes(n) || n.includes(norm(x.name))));
+        if (!at) throw new Error(`No attack "${name}" on the roll sheet. Attacks: ${rs.attacks.map((x) => x.name).join(', ') || 'none'}.`);
+        return { kind, key: `attack:${at.name}`, label: at.name, mod: at.bonus, ability: at.ability, attack: at };
+    }
+    const sk = find(rs.skills);
+    if (sk) return { kind: 'check', key: sk, label: sk, mod: rs.skills[sk], ability: SKILL_ABIL[sk] || '' };
+    const a = abilKey(name);
+    if (a) return { kind: 'check', key: `check:${a}`, label: `${a} check`, mod: rs.abil[a] ?? 0, ability: a };
+    const tl = find(rs.tools);
+    if (tl) return { kind: 'check', key: `tool:${tl}`, label: tl, mod: rs.tools[tl], ability: '' };
+    const std = Object.keys(SKILL_ABIL).find((x) => norm(x) === n);
+    if (std) { const ab = SKILL_ABIL[std]; return { kind: 'check', key: std, label: std, mod: rs.abil[ab] ?? 0, ability: ab, untrained: true }; }
+    throw new Error(`"${name}" is not a skill, tool or ability on the roll sheet.`);
+}
+
+function parseDice(f) {
+    const s = String(f || '').replace(/\s+/g, '').toLowerCase().replace(/−/g, '-');
+    const terms = []; let flat = 0; let used = 0;
+    if (!s) return { terms, flat };
+    const re = /([+-]?)(\d*)d(\d+)|([+-]?)(\d+)/g;
+    let m;
+    while ((m = re.exec(s))) {
+        if (m.index !== used) break;
+        used += m[0].length;
+        if (m[3]) terms.push({ n: Math.min(100, Number(m[2] || 1)), s: Number(m[3]), sign: m[1] === '-' ? -1 : 1 });
+        else flat += (m[4] === '-' ? -1 : 1) * Number(m[5]);
+    }
+    if (used !== s.length) throw new Error(`Can't read the dice "${f}". Write them like 1d4, 2d6+3 or 1d8+1d4.`);
+    return { terms, flat };
+}
+function rollDice(f) {
+    const p = parseDice(f);
+    const dice = []; let total = p.flat;
+    for (const t of p.terms) {
+        const r = Array.from({ length: t.n }, () => d(t.s));
+        total += t.sign * r.reduce((a, b) => a + b, 0);
+        dice.push({ f: `${t.n}d${t.s}`, sign: t.sign, r });
+    }
+    const text = [...dice.map((x, i) => `${x.sign < 0 ? '−' : i ? '+' : ''}${x.f}[${x.r.join(',')}]`), ...(p.flat ? [sgn(p.flat)] : [])].join(' ');
+    return { total, dice, flat: p.flat, text };
+}
+
+/** Advantage and disadvantage from the sheet, the PC's state, the request and Lucky. Any of each cancel out. */
+function advFor(t, req, lucky) {
+    const A = []; const D = [];
+    const hit = (on) => { const o = norm(on); return o === norm(t.key) || o === norm(t.label) || o === t.kind || (t.kind === 'attack' && o === 'attacks'); };
+    for (const x of S.rs.autoAdv) if (hit(x.on)) A.push(x.why || x.on);
+    for (const x of S.rs.autoDis) if (hit(x.on)) D.push(x.why || x.on);
+    const conds = S.pc.conditions.map(norm);
+    const has = (c) => conds.some((x) => x.startsWith(c));
+    if (has('poisoned') && (t.kind === 'attack' || t.kind === 'check')) D.push('Poisoned');
+    if (has('blinded') && t.kind === 'attack') D.push('Blinded');
+    if (has('restrained') && (t.kind === 'attack' || (t.kind === 'save' && t.ability === 'DEX'))) D.push('Restrained');
+    if (has('frightened') && (t.kind === 'attack' || t.kind === 'check')) D.push('Frightened (if the source is in sight)');
+    if (t.kind === 'save' && t.ability === 'WIS' && S.mind.scars.length && S.mind.strain >= 3) D.push(`frayed (Strain ${S.mind.strain})`);
+    const by = req.id ? 'the DM' : 'the player';
+    if (req.adv === 'advantage') A.push(req.adv_why ? `${req.adv_why} (${by})` : `called by ${by}`);
+    if (req.adv === 'disadvantage') D.push(req.adv_why ? `${req.adv_why} (${by})` : `called by ${by}`);
+    if (lucky) A.push('Lucky');
+    return { net: A.length && D.length ? 'none' : A.length ? 'adv' : D.length ? 'dis' : 'none', A, D };
+}
+
+function rollDamage(at, req, opts, net) {
+    if (!at?.dmg) return null;
+    const base = rollDice(at.dmg);
+    const ex = opts.dmgExtra ? rollDice(opts.dmgExtra) : null;
+    // Sneak Attack: advantage, or an ally next to the target (the DM's sneak:true, or the player's box when unasked); never with disadvantage.
+    const qualifies = at.sneak && S.rs.sneak && net !== 'dis' && (net === 'adv' || req.sneak === true || (!req.id && opts.sneak));
+    let sn = null;
+    const cs = Math.max(0, Number(opts.cs) || 0);
+    if (qualifies) {
+        const p = parseDice(S.rs.sneak);
+        const t0 = p.terms[0];
+        const n = Math.max(0, (t0?.n || 0) - cs);
+        if (t0 && n) sn = rollDice(`${n}d${t0.s}`);
+    }
+    const core = base.total + (ex ? ex.total : 0);
+    return {
+        text: `${base.text}${ex ? ` + ${ex.text}` : ''}${sn ? ` + Sneak ${sn.text}` : ''}${qualifies && cs ? ` (${cs} Sneak die spent on Cunning Strike)` : ''}`,
+        normal: core + (sn ? sn.total : 0), crit: core * 2 + (sn ? sn.total : 0), type: at.type, sneak: !!sn, sneakNote: at.sneak && S.rs.sneak && !qualifies ? (net === 'dis' ? 'no Sneak Attack (disadvantage)' : 'no Sneak Attack (no advantage or adjacent ally)') : '',
+    };
+}
+
+function rollLog() {
+    const md = ctx().chatMetadata;
+    if (!md) return {};
+    md.dme_rolllog = md.dme_rolllog && typeof md.dme_rolllog === 'object' ? md.dme_rolllog : {};
+    return md.dme_rolllog;
+}
+function pruneRollLog() {
+    const log = rollLog(); const keys = Object.keys(log);
+    if (keys.length > ROLL_LOG_KEEP) for (const k of keys.slice(0, keys.length - ROLL_LOG_KEEP)) delete log[k];
+}
+
+/** The DM's latest reply: unasked rolls of the same thing before the next reply share one result. */
+function anchorKey() {
+    const chat = ctx().chat || [];
+    for (let i = chat.length - 1; i >= 0; i--) {
+        const m = chat[i];
+        if (m && !m.is_user && !m.is_system && String(m.mes || '').trim()) return `${i}|${m.send_date}`;
+    }
+    return 'start';
+}
+
+const dcOutcome = (total, dc) => (total >= dc ? `success${total - dc >= 10 ? ' (by 10+: exceptional)' : ''}` : `failure${dc - total >= 10 ? ' (by 10+: costly)' : ''}`);
+
+/** Make one roll (or a set of attacks). Returns the record; a locked earlier record comes back with locked: true. */
+function performRoll(req, opts = {}) {
+    needState();
+    if (!S.rs) throw new Error('No roll sheet yet: open 🎲 → ✏️ Roll sheet.');
+    const t = rollTarget(req.kind, req.name);
+    const key = req.id ? `ask:${req.id}` : `free:${anchorKey()}:${t.key}`;
+    const log = rollLog();
+    if (log[key]) return { ...log[key], locked: true };
+    const lk = opts.lucky ? findRes(S.rs.luckyRes || 'Lucky') : null;
+    if (opts.lucky && (!lk || S.res[lk].cur <= 0)) throw new Error('No Luck Points left.');
+    const av = advFor(t, req, !!opts.lucky);
+    const ea = av.net === 'adv' && t.kind === 'attack' && S.rs.elvenAccuracy && EA_ABIL.includes(t.ability);
+    const count = t.kind === 'attack' ? Math.max(1, Math.min(4, Number(req.count) || 1)) : 1;
+    const exh = 2 * (S.pc.exhaustion || 0);
+    const results = [];
+    for (let i = 0; i < count; i++) {
+        const dice = Array.from({ length: av.net === 'none' ? 1 : ea ? 3 : 2 }, () => d(20));
+        const kept = av.net === 'adv' ? Math.max(...dice) : av.net === 'dis' ? Math.min(...dice) : dice[0];
+        const ex = opts.extra ? rollDice(opts.extra) : null;
+        const r = { dice, kept, total: kept + t.mod - exh + (ex ? ex.total : 0), extra: ex ? `${ex.text} = ${sgn(ex.total)}` : '' };
+        if (t.kind === 'attack') { r.crit = kept >= (S.rs.critMin || 20); r.fumble = kept === 1; r.dmg = rollDamage(t.attack, req, opts, av.net); }
+        results.push(r);
+    }
+    if (lk) S.res[lk].cur -= 1;
+    const rec = {
+        key, id: req.id || '', kind: t.kind, label: t.label, mod: t.mod, exh, adv: av.net, A: av.A, D: av.D, ea, lucky: !!lk, untrained: !!t.untrained,
+        dc: Number.isFinite(Number(req.dc)) && req.dc !== null && req.dc !== '' ? Number(req.dc) : null, hiddenDc: !!req.hidden_dc, vs: req.vs || '', reason: req.reason || '',
+        asked: !!req.id, at: new Date().toISOString(), day: S.scene.day, results,
+    };
+    log[key] = rec;
+    pruneRollLog();
+    acceptRoll(rec);
+    return rec;
+}
+
+/** Put a roll into the live state: the request is answered and the DM sees it next turn. */
+function acceptRoll(rec) {
+    S.pending = S.pending.filter((p) => !rec.id || p.id !== rec.id);
+    S.rolls = S.rolls.filter((r) => r.key !== rec.key);
+    S.rolls.push({ ...rec, fresh: true });
+    if (rec.kind === 'initiative' && S.combat && !S.combat.order.some((o) => norm(o.name) === norm(S.pc.name))) {
+        S.combat.order.push({ name: S.pc.name, init: rec.results[0].total });
+        S.combat.order.sort((x, y) => (y.init || 0) - (x.init || 0));
+    }
+    if (S.rolls.length > 16) S.rolls.splice(0, S.rolls.length - 16);
+    ledger(`Roll: ${rollText(rec)}`);
+}
+
+function rollText(r, forPlayer = false) {
+    const advTag = r.adv === 'adv' ? ` (advantage${r.ea ? ' + Elven Accuracy' : ''}: ${r.A.join(', ')})` : r.adv === 'dis' ? ` (disadvantage: ${r.D.join(', ')})` : r.A.length && r.D.length ? ` (advantage and disadvantage cancel: ${[...r.A, ...r.D].join(', ')})` : '';
+    const parts = r.results.map((a, i) => {
+        let s = `${r.results.length > 1 ? `#${i + 1}: ` : ''}${a.dice.length > 1 ? `[${a.dice.join(', ')}] → ${a.kept}` : a.kept} ${sgn(r.mod)}${r.exh ? ` −${r.exh} exhaustion` : ''}${a.extra ? ` ${a.extra}` : ''} = ${a.total}`;
+        if (r.kind === 'attack') {
+            if (a.crit) s += ' — NATURAL 20: CRIT';
+            else if (a.fumble) s += ' — natural 1: misses';
+            if (a.dmg) {
+                s += a.crit
+                    ? ` | crit damage ${a.dmg.crit} ${a.dmg.type} (${a.dmg.text}; dice and modifiers doubled, Sneak Attack dice once)`
+                    : ` | damage if it hits ${a.dmg.normal} ${a.dmg.type} (${a.dmg.text}); if the hit is a crit by rule (e.g. Unconscious target): ${a.dmg.crit}`;
+                if (a.dmg.sneakNote) s += `; ${a.dmg.sneakNote}`;
+            }
+        } else if (r.dc !== null && !(forPlayer && r.hiddenDc)) s += ` vs DC ${r.dc} — ${dcOutcome(a.total, r.dc)}`;
+        return s;
+    });
+    return `${r.label}${advTag}${r.lucky ? ' [Luck Point spent]' : ''}${r.untrained ? ' [untrained]' : ''}: ${parts.join(' · ')}${r.vs && !forPlayer ? ` | vs ${r.vs}` : ''}${r.asked ? '' : ' [the player rolled it unasked]'}`;
+}
+
+const pendingText = (p) => `${p.kind === 'initiative' ? 'Initiative' : p.kind === 'save' ? (abilKey(p.name) ? `${abilKey(p.name)} save` : p.name) : p.name}${p.kind === 'attack' ? ` attack${(p.count || 1) > 1 ? ` ×${p.count}` : ''}` : ''}${p.adv && p.adv !== 'none' ? ` (${p.adv}${p.adv_why ? ': ' + p.adv_why : ''})` : ''}${p.dc && !p.hidden_dc ? ` DC ${p.dc}` : ''}${p.vs ? ` vs ${p.vs}` : ''}`;
+
+// The DM's dice: one pool per player message, made by the engine and kept, so a swipe gets the same dice
+// and every NPC roll can be checked afterwards.
+const POOL_SPEC = [[20, 12], [12, 4], [10, 6], [8, 8], [6, 24], [4, 8], [100, 3]];
+function turnKey() {
+    const chat = ctx().chat || [];
+    let i = chat.length - 1;
+    while (i >= 0 && !chat[i]?.is_user) i--;
+    return i >= 0 ? `${i}|${chat[i].send_date}` : 'start';
+}
+function dicePool() {
+    const c = ctx(); const md = c.chatMetadata;
+    if (!md) return null;
+    md.dme_pools = md.dme_pools && typeof md.dme_pools === 'object' ? md.dme_pools : {};
+    const k = turnKey();
+    if (!md.dme_pools[k]) {
+        md.dme_pools[k] = { at: new Date().toISOString(), dice: Object.fromEntries(POOL_SPEC.map(([s, n]) => [`d${s}`, Array.from({ length: n }, () => d(s))])) };
+        const keys = Object.keys(md.dme_pools);
+        if (keys.length > 60) for (const x of keys.slice(0, keys.length - 60)) delete md.dme_pools[x];
+        if (typeof c.saveMetadataDebounced === 'function') c.saveMetadataDebounced();
+    }
+    return md.dme_pools[k];
+}
+
+// ---------------------------------------------------------------- NPC builds and encounters (0.11)
+
+// [CR, AC, HP, Atk, Attacks, DC, Init (= DEX save), CON save, Passive Perception]
+const CR_TABLE = [
+    ['0', 10, 4, 2, '1x 1d4', 10, 0, 0, 10], ['1/8', 12, 9, 3, '1x 1d4+1', 10, 1, 0, 10], ['1/4', 12, 13, 3, '1x 1d6+1', 11, 1, 0, 10], ['1/2', 13, 22, 4, '1x 1d8+2', 12, 2, 1, 11],
+    ['1', 13, 30, 4, '2x 1d6+2', 12, 2, 1, 12], ['2', 13, 45, 4, '2x 1d8+3', 13, 2, 1, 12], ['3', 13, 60, 5, '2x 2d6+3', 13, 2, 2, 13], ['4', 14, 80, 5, '3x 1d8+3', 14, 3, 2, 13],
+    ['5', 15, 105, 6, '3x 2d6+4', 15, 3, 2, 14], ['6', 15, 120, 6, '3x 2d6+5', 15, 3, 3, 14], ['7', 15, 135, 6, '3x 2d8+4', 15, 3, 3, 15], ['8', 16, 150, 7, '3x 2d8+5', 16, 4, 3, 15],
+    ['9', 16, 165, 7, '3x 2d10+5', 16, 4, 4, 16], ['10', 17, 180, 7, '3x 2d10+6', 16, 4, 4, 16], ['11', 17, 195, 8, '4x 2d8+5', 17, 4, 4, 16], ['12', 17, 210, 8, '4x 2d8+6', 17, 5, 5, 17],
+    ['13', 18, 225, 8, '4x 2d10+5', 18, 5, 5, 17], ['14', 18, 240, 8, '4x 2d10+6', 18, 5, 5, 18], ['15', 18, 255, 8, '4x 3d8+6', 18, 5, 6, 18], ['16', 18, 270, 9, '4x 3d8+7', 18, 6, 6, 19],
+    ['17', 19, 290, 10, '4x 3d10+7', 19, 6, 6, 19], ['18', 19, 310, 10, '4x 3d10+8', 19, 6, 7, 20], ['19', 19, 330, 10, '4x 4d8+8', 19, 6, 7, 20], ['20', 19, 350, 10, '4x 4d8+9', 19, 7, 7, 21],
+    ['21', 19, 375, 11, '4x 4d10+8', 20, 7, 8, 21], ['22', 19, 400, 11, '4x 4d10+9', 20, 7, 8, 22], ['23', 20, 430, 12, '4x 4d12+9', 21, 8, 9, 22], ['24', 20, 460, 12, '4x 4d12+10', 21, 8, 9, 23],
+];
+const crNum = (cr) => { const s = String(cr).trim(); if (s.includes('/')) { const [a, b] = s.split('/').map(Number); return a / b; } return Number(s); };
+const crPB = (n) => (n < 5 ? 2 : n < 9 ? 3 : n < 13 ? 4 : n < 17 ? 5 : n < 21 ? 6 : 7);
+/** A trained NPC skill bonus by CR: PB plus a good ability. Expertise adds PB again. */
+const crTrained = (n) => crPB(n) + (n < 1 ? 1 : n < 5 ? 2 : n < 11 ? 3 : n < 17 ? 4 : 5);
+function crRow(cr) {
+    const n = crNum(cr);
+    if (!Number.isFinite(n)) return null;
+    const row = CR_TABLE.find((r) => crNum(r[0]) === n) || [...CR_TABLE].reverse().find((r) => crNum(r[0]) <= n) || CR_TABLE[0];
+    return { cr: row[0], ac: row[1], hp: row[2], atk: row[3], attacks: row[4], dc: row[5], init: row[6], con: row[7], pp: row[8], trained: crTrained(n), expert: crTrained(n) + crPB(n) };
+}
+function buildFromCr(cr) {
+    const r = crRow(cr);
+    if (!r) return null;
+    return { cr: r.cr, ac: r.ac, hp: r.hp, init: r.init, atk: r.atk, attacks: r.attacks, dc: r.dc, saves: { DEX: r.init, CON: r.con }, skills: { Perception: r.pp - 10 } };
+}
+function buildLine(b) {
+    if (!b) return '';
+    const sk = Object.entries(b.skills || {}).map(([k, v]) => `${k} ${sgn(v)}`).join(', ');
+    const sv = Object.entries(b.saves || {}).map(([k, v]) => `${k} ${sgn(v)}`).join(', ');
+    return [b.cr !== undefined && b.cr !== '' ? `CR ${b.cr}` : '', b.ac ? `AC ${b.ac}` : '', b.hp ? `HP ${b.hp}` : '', b.init !== undefined ? `init ${sgn(b.init)}` : '',
+        b.atk !== undefined ? `atk ${sgn(b.atk)}${b.attacks ? ' ' + b.attacks : ''}` : '', b.dc ? `DC ${b.dc}` : '', sv ? `saves ${sv}` : '', sk ? `skills ${sk} (passive Perception ${10 + Number(b.skills?.Perception ?? 0)})` : '', b.note || ''].filter(Boolean).join(' | ');
+}
+
+const THREAT_BANDS = [[15, 1, 'Trivial'], [30, 3, 'Easy'], [45, 5, 'Moderate'], [60, 7, 'Moderate'], [72, 9, 'Hard'], [82, 12, 'Hard'], [90, 15, 'Deadly'], [96, 19, 'Deadly'], [Infinity, 23, 'Suicide']];
+const COMP_NAMES = ['Solo', 'Pair', 'Champion+2', 'Leader+4', 'Warband', 'Swarm'];
+const COMPS = {
+    1: ['1', '2x1/2', '1/2+2x1/4', '1/2+4x1/8', '1/4+2x1/8+4x1/8', '1/4+8x1/8'], 3: ['3', '2x2', '2+2x1/2', '1+4x1/2', '1+2x1/2+4x1/4', '1+8x1/4'],
+    5: ['5', '2x3', '4+2x2', '3+4x1', '2+2x1+4x1', '2+8x1'], 7: ['7', '2x4', '5+2x3', '4+4x2', '3+2x2+4x1', '3+8x1'], 9: ['9', '2x6', '7+2x4', '5+4x3', '5+2x3+4x2', '4+8x2'],
+    12: ['12', '2x8', '9+2x5', '7+4x4', '6+2x5+4x3', '6+8x3'], 15: ['15', '2x10', '11+2x6', '9+4x5', '8+2x6+4x4', '7+8x4'], 19: ['19', '2x14', '15+2x8', '12+4x7', '11+2x8+4x5', '10+8x6'],
+    23: ['23', '2x20', '21+2x13', '18+4x11', '16+2x12+4x8', '15+8x9'],
+};
+const EDGES = ['Alert: a lookout or the leader can\'t be Surprised', 'Reserves: as many again as the smallest tier arrive in 1d4 rounds, from a direction that matters', 'Denied reach: the leader or caster is behind something the PC can\'t cross in one turn', 'Range and height: the archer tier holds elevation or cover, out of melee reach', 'Prepared: one counter to the PC\'s most obvious answer', 'Leverage: a hostage, a witness, or something the PC wants is in play; winning fast destroys it', 'Time: they only need to hold the PC N rounds', 'Numbers in the dark: composition one step larger, same Threat\'s CRs'];
+const ENC_THRESH = { 1: 20, 2: 19, 3: 18, 4: 16, 5: 14 };
+
+function fromRanges(ranges, roll) {
+    for (const [lo, hi, label] of ranges || []) if (roll >= lo && roll <= hi) return label;
+    return '';
+}
+
+/** Roll a whole encounter per the Encounter Engine. Never chosen. */
+function buildEncounter(a = {}) {
+    const tb = S.tables || {};
+    const regions = tb.regions || {};
+    const reg = String(a.region || Object.keys(regions)[0] || '').toUpperCase();
+    const R = regions[reg] || null;
+    const dg = Math.max(1, Math.min(5, Number(a.danger) || S.scene.danger || 3));
+    const out = [];
+    let type = a.type_known || '';
+    if (!type) {
+        const r = d(100);
+        type = R?.type ? fromRanges(R.type, r) : '';
+        out.push(`TYPE d100 ${r}${type ? ` = ${type}` : ' (read it on the region\'s column of the campaign\'s encounter tables)'}`);
+        if (type === 'Front' && !activeFronts().length) { type = 'Social'; out.push('  (Front, but no Front is active: Social)'); }
+    } else out.push(`TYPE: ${type} (already violent, not rolled)`);
+    let wr = d(20); let who = '';
+    if (R?.who?.length) {
+        const recent = S.recent.encounters.map(norm).join(' || ');
+        for (let i = 0; i < 20 && recent.includes(norm(R.who[wr - 1])); i++) wr = (wr % R.who.length) + 1;
+        who = R.who[wr - 1] || '';
+    }
+    out.push(`WHO d20 ${wr}${who ? ` = ${who}` : ' (read it on the region\'s list)'}${a.who_hint ? ` | an active Front or open thread that fits uses its people: ${a.who_hint}` : ''}`);
+    const tr = d(100);
+    const tv = tr >= 96 ? tr : tr + (dg - 3) * 10;
+    const band = THREAT_BANDS.find((b) => tv <= b[0]);
+    const threat = band[1];
+    out.push(`THREAT d100 ${tr}${tr >= 96 ? ' (96-00: Danger ignored)' : ` ${sgn((dg - 3) * 10)} (Danger ${dg}) = ${tv}`} → Threat ${threat} ${band[2]}`);
+    const cr = d(6);
+    const comps = COMPS[threat];
+    out.push(`COMPOSITION d6 ${cr} = ${COMP_NAMES[cr - 1]}: ${comps[cr - 1]} (use the shape that fits WHO if it's plain; options at this Threat: ${COMP_NAMES.map((n, i) => `${n} ${comps[i]}`).join(' | ')})`);
+    let edges = [];
+    if (threat >= 5) {
+        const e1 = d(8); edges.push(`d8 ${e1}: ${EDGES[e1 - 1]}`);
+        if (threat >= 12) { let e2 = d(8); while (e2 === e1) e2 = d(8); edges.push(`d8 ${e2}: ${EDGES[e2 - 1]}`); }
+    }
+    out.push(`EDGE: ${edges.join(' + ') || 'none (Threat 1-3)'}`);
+    const dr = d(12); const doing = tb.doing?.[dr - 1] || '';
+    out.push(`DOING d12 ${dr}${doing ? ` = ${doing}` : ''}`);
+    let tw = d(12);
+    if (tb.twist?.length) for (let i = 0; i < 12 && S.recent.twists.map(norm).includes(norm(tb.twist[tw - 1])); i++) tw = (tw % 12) + 1;
+    const twist = tb.twist?.[tw - 1] || '';
+    out.push(`TWIST d12 ${tw}${twist ? ` = ${twist}` : ''}`);
+    const crs = [...new Set(comps.join('+').split('+').map((x) => x.split('x').pop()))].sort((x, y) => crNum(x) - crNum(y));
+    out.push('STAT ROWS for this Threat (use the composition\'s): ' + crs.map((c) => { const r = crRow(c); return `CR ${c}: AC ${r.ac} HP ${r.hp} atk +${r.atk} ${r.attacks} DC ${r.dc} init +${r.init} CON +${r.con} PP ${r.pp}, trained skill +${r.trained} (expert +${r.expert})`; }).join(' || '));
+    const summary = `${who || `WHO ${wr}`} | ${type || 'type ?'} | Threat ${threat} ${band[2]} | ${COMP_NAMES[cr - 1]} ${comps[cr - 1]} | Edge: ${edges.map((e) => e.replace(/^d8 \d+: /, '').split(':')[0]).join(', ') || 'none'} | ${doing || `doing ${dr}`} | twist: ${twist || tw}`;
+    S.scene.encounter = summary;
+    S.recent.encounters.unshift(who || summary); S.recent.encounters.splice(3);
+    if (twist) { S.recent.twists.unshift(twist); S.recent.twists.splice(3); }
+    S.meta.encounterBuilt = { day: S.scene.day, summary };
+    ledger(`Encounter built: ${summary}`);
+    return { lines: out, summary, type, threat };
+}
+
+function npcBuildOf(name) {
+    const f = S.combat?.foes?.find((x) => norm(x.name) === norm(name)) || S.combat?.foes?.find((x) => norm(x.name).includes(norm(name)));
+    if (f?.build) return { label: f.name, b: f.build };
+    const key = findPerson(name);
+    if (key && S.people[key].build) return { label: key, b: S.people[key].build };
+    return { label: key || f?.name || name, b: null };
+}
+
+function npcRoll(a) {
+    const { label, b } = npcBuildOf(a.who);
+    const kind = a.kind || 'check';
+    if (!b) throw new Error(`${label} has no build on record. Record it first with dm_person build (at least cr and the bonus you need), or start the fight with dm_combat so foes get their rows; then roll.`);
+    let bonus; let what = a.what || '';
+    if (kind === 'initiative') { bonus = b.init; what = 'Initiative'; }
+    else if (kind === 'save') { const ab = abilKey(what); bonus = ab ? b.saves?.[ab] : undefined; what = `${ab || what} save`; if (bonus === undefined) throw new Error(`${label} has no ${what} on record. Add it with dm_person build.saves (CR row: DEX = init, CON = the CON column; others +0, or +PB if proficient), then roll.`); }
+    else if (kind === 'attack') { bonus = b.atk; what = what || 'attack'; if (bonus === undefined) throw new Error(`${label} has no attack bonus on record.`); }
+    else {
+        const sk = Object.keys(b.skills || {}).find((k) => norm(k) === norm(what));
+        bonus = sk ? b.skills[sk] : undefined;
+        if (bonus === undefined) { const row = b.cr !== undefined ? crRow(b.cr) : null; throw new Error(`${label} has no ${what} on record. Decide it once and record it with dm_person build.skills${row ? ` (CR ${b.cr}: trained +${row.trained}, expert +${row.expert}, untrained +0 to +2 by the ability that fits)` : ''}, then roll.`); }
+        what = sk;
+    }
+    if (kind === 'passive') return { text: `${label} passive ${what} ${10 + bonus}${a.vs !== undefined ? ` vs ${a.vs} — ${10 + bonus >= a.vs ? 'meets it' : 'falls short'}` : ''}` };
+    const A = []; const D = [];
+    if (a.adv === 'advantage') A.push('situation');
+    if (a.adv === 'disadvantage') D.push('situation');
+    if (a.against_pc && S.rs) for (const x of S.rs.againstMe) if (norm(x.on) === norm(what) || (kind === 'attack' && norm(x.on) === 'attacks')) D.push(x.why || x.on);
+    const net = A.length && D.length ? 'none' : A.length ? 'adv' : D.length ? 'dis' : 'none';
+    const dice = net === 'none' ? [d(20)] : [d(20), d(20)];
+    const kept = net === 'adv' ? Math.max(...dice) : net === 'dis' ? Math.min(...dice) : dice[0];
+    const total = kept + bonus;
+    let text = `${label} ${what}${net !== 'none' ? ` (${net === 'adv' ? 'advantage' : 'disadvantage'}: ${(net === 'adv' ? A : D).join(', ')})` : ''}: ${dice.length > 1 ? `[${dice.join(', ')}] → ${kept}` : kept} ${sgn(bonus)} = ${total}`;
+    if (kind === 'attack') {
+        const crit = kept === 20; const miss = kept === 1;
+        const hit = !miss && (crit || (a.vs !== undefined && total >= a.vs));
+        if (a.vs !== undefined) text += ` vs AC ${a.vs} — ${crit ? 'CRIT' : hit ? 'hits' : 'misses'}`;
+        else if (crit) text += ' — NATURAL 20: CRIT';
+        const f = a.damage || (b.attacks ? String(b.attacks).replace(/^\d+x\s*/, '') : '');
+        if (f && (hit || a.vs === undefined)) {
+            const dm = rollDice(f);
+            const sn = a.sneak_dice ? rollDice(a.sneak_dice) : null;
+            const dmg = (crit ? dm.total * 2 : dm.total) + (sn ? sn.total : 0);
+            text += ` | damage ${dmg} (${dm.text}${crit ? ', doubled' : ''}${sn ? ` + Sneak ${sn.text}` : ''})`;
+        }
+    } else if (a.vs !== undefined) text += ` vs ${a.vs} — ${total >= a.vs ? 'meets it' : 'falls short'}`;
+    return { text };
+}
+
+
+/** Merge a build into what is on record. New numbers fill blanks; a changed number is a conflict unless corrected. */
+function mergeBuild(cur, inc, correct) {
+    const base = cur ? clone(cur) : (inc.cr !== undefined && inc.cr !== '' ? buildFromCr(inc.cr) || {} : {});
+    const conflicts = [];
+    const fromCr = !cur;
+    for (const k of ['cr', 'ac', 'hp', 'init', 'atk', 'attacks', 'dc', 'note']) {
+        if (inc[k] === undefined || inc[k] === null || inc[k] === '') continue;
+        const v = ['cr', 'attacks', 'note'].includes(k) ? String(inc[k]) : Number(inc[k]);
+        if (!fromCr && base[k] !== undefined && String(base[k]) !== String(v) && k !== 'note' && !correct) conflicts.push(`${k} ${base[k]}`);
+        else base[k] = v;
+    }
+    for (const g of ['skills', 'saves']) {
+        base[g] = base[g] || {};
+        for (const [k0, v0] of Object.entries(inc[g] || {})) {
+            const k = g === 'saves' ? (abilKey(k0) || k0) : (Object.keys(base[g]).find((x) => norm(x) === norm(k0)) || Object.keys(SKILL_ABIL).find((x) => norm(x) === norm(k0)) || k0);
+            const v = Number(v0) || 0;
+            if (!fromCr && base[g][k] !== undefined && base[g][k] !== v && !correct) conflicts.push(`${k} ${sgn(base[g][k])}`);
+            else base[g][k] = v;
+        }
+    }
+    return { build: base, conflicts };
 }
 
 // ---------------------------------------------------------------- tools (called by the DM)
@@ -839,11 +1296,21 @@ const TOOLS = [
     {
         name: 'dm_person',
         displayName: 'People',
-        description: 'Add or update a person the PC has met (or a companion). Set attitude (Hostile, Unfriendly, Indifferent, Friendly, Helpful), bond_change (+1/-1, 0-5), wants, notes (a one-line build for anyone who will recur), present (true when in the scene, false when they leave), mood/position for companions. Call when someone new is met, attitudes shift, or people arrive or leave.',
+        description: 'Add or update a person the PC has met (or a companion). Set attitude (Hostile, Unfriendly, Indifferent, Friendly, Helpful), bond_change (+1/-1, 0-5), wants, notes, knows (what they have learned about the PC or her business: it is added to their notes, and they use it), present (true when in the scene, false when they leave), mood/position for companions. build: their numbers, recorded the first time anything needs one (a contest, a lie, a fight): cr fills AC, HP, init, attack, saves and Perception from the stat table; add the skills you use (Insight, Deception, Stealth...). Once recorded, a number never changes unless correct_build is true. Call when someone new is met, attitudes shift, or people arrive or leave.',
         properties: {
             name: { type: 'string' }, attitude: { type: 'string' }, bond_change: { type: 'integer' }, wants: { type: 'string' },
             notes: { type: 'string' }, present: { type: 'boolean' }, mood: { type: 'string' }, position: { type: 'string' },
             hp_max: { type: 'integer', description: 'only for someone whose HP should be tracked outside combat' },
+            knows: { type: 'string' },
+            build: {
+                type: 'object',
+                properties: {
+                    cr: { type: 'string' }, ac: { type: 'integer' }, hp: { type: 'integer' }, init: { type: 'integer' }, atk: { type: 'integer' }, attacks: { type: 'string', description: 'e.g. "2x 1d8+3 slashing"' }, dc: { type: 'integer' },
+                    skills: { type: 'object', additionalProperties: { type: 'integer' }, description: 'e.g. {"Perception": 4, "Insight": 2, "Deception": 5}' },
+                    saves: { type: 'object', additionalProperties: { type: 'integer' }, description: 'e.g. {"DEX": 2, "WIS": 1}' }, note: { type: 'string', description: 'class and level, key features' },
+                },
+            },
+            correct_build: { type: 'boolean' },
             reason: { type: 'string' },
         },
         required: ['name'],
@@ -859,10 +1326,23 @@ const TOOLS = [
             for (const k of ['wants', 'notes', 'mood', 'position']) if (a[k] !== undefined) { p[k] = a[k]; out.push(`${k}: ${a[k]}`); }
             if (a.present !== undefined) { p.present = a.present; out.push(a.present ? 'present' : 'left'); }
             if (a.hp_max) { p.hpMax = a.hp_max; if (p.hp === undefined || p.hp > p.hpMax || !p.hp) p.hp = a.hp_max; out.push(`HP ${p.hp}/${p.hpMax}`); }
+            if (a.knows) { p.notes = `${p.notes ? p.notes + ' ' : ''}Knows: ${a.knows}`; out.push(`knows: ${a.knows}`); }
+            let buildMsg = '';
+            if (a.build && typeof a.build === 'object' && Object.keys(a.build).length) {
+                const res = mergeBuild(p.build, a.build, !!a.correct_build);
+                if (res.conflicts.length) {
+                    if (isNew) delete S.people[key];
+                    throw new Error(`${key} already has these on record: ${res.conflicts.join('; ')}. Use the recorded numbers. Only to fix a real mistake, send correct_build true with a reason.`);
+                }
+                p.build = res.build;
+                out.push(`build: ${buildLine(p.build)}`);
+                const row = p.build.cr !== undefined ? crRow(p.build.cr) : null;
+                buildMsg = ` Build: ${buildLine(p.build)}.${row ? ` Skills for CR ${p.build.cr}: trained +${row.trained}, expert +${row.expert}; record any other skill the first time you need it.` : ''}`;
+            }
             p.lastSeen = S.scene.day;
             ledger(`${isNew ? 'Met' : 'Person'} ${key}: ${out.join(', ') || 'noted'}${a.reason ? ` (${a.reason})` : ''}`);
-            if (isNew) refreshWorld();
-            return `${key}: ${p.attitude || '?'}, Bond ${p.bond || 0}/5.`;
+            if (isNew || a.build) refreshWorld();
+            return `${key}: ${p.attitude || '?'}, Bond ${p.bond || 0}/5.${buildMsg}`;
         },
     },
     {
@@ -943,21 +1423,42 @@ const TOOLS = [
     {
         name: 'dm_combat',
         displayName: 'Combat',
-        description: 'Track a fight. action: start (order: [{name, init}], foes: [{name, role, hp, hpMax, stats}] where stats is the foe\'s row: AC, init, attacks, DC, CON, PP, morale), foe (update one foe: name, hp_change, conditions, acted), round (advance the round; clears acted), positions (text), end (fight over). Use dm_status for the PC\'s and companions\' HP.',
+        description: 'Track a fight. action: start (foes: [{name, role, cr, morale}]: each foe\'s row comes from its cr, or from its dm_person build if it has one; hp only if it differs. order: [{name, init}] is optional: the engine rolls initiative for any foe not in it, and takes the PC\'s from their engine Initiative roll; ask for that roll with dm_check first). A fight needs an encounter built with dm_encounter, or foes who all have builds on record; otherwise pass unbuilt_reason. foe (update one foe: name, hp_change, conditions, acted), round (advance the round; clears acted), positions (text), end (fight over). Use dm_status for the PC\'s and companions\' HP.',
         properties: {
             action: { type: 'string', enum: ['start', 'foe', 'round', 'positions', 'end'] },
             order: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, init: { type: 'integer' } } } },
-            foes: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, role: { type: 'string' }, hp: { type: 'integer' }, hpMax: { type: 'integer' }, stats: { type: 'string' } } } },
-            name: { type: 'string' }, hp_change: { type: 'integer' }, conditions: { type: 'string' }, acted: { type: 'boolean' }, positions: { type: 'string' },
+            foes: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, role: { type: 'string' }, cr: { type: 'string' }, hp: { type: 'integer' }, morale: { type: 'integer' }, stats: { type: 'string', description: 'extra notes: features, Edge' } } } },
+            name: { type: 'string' }, hp_change: { type: 'integer' }, conditions: { type: 'string' }, acted: { type: 'boolean' }, positions: { type: 'string' }, unbuilt_reason: { type: 'string' },
         },
         required: ['action'],
         action: (a) => {
             needState();
             if (a.action === 'start') {
-                S.combat = { round: 1, order: (a.order || []).sort((x, y) => (y.init || 0) - (x.init || 0)), foes: (a.foes || []).map((f) => ({ ...f, hpMax: f.hpMax || f.hp, acted: false })), positions: a.positions || '' };
+                const specs = Array.isArray(a.foes) ? a.foes : [];
+                if (!specs.length) throw new Error('No foes given.');
+                const foes = []; const missing = [];
+                for (const f of specs) {
+                    const key = findPerson(f.name || '');
+                    let b = key && S.people[key].build ? clone(S.people[key].build) : null;
+                    if (!b && f.cr !== undefined && f.cr !== '') b = buildFromCr(f.cr);
+                    if (!b) { missing.push(f.name); continue; }
+                    const hp = Number(f.hp) || b.hp || 1;
+                    foes.push({ name: f.name, role: f.role || '', hp, hpMax: hp, build: b, morale: f.morale ?? null, stats: `${buildLine(b)}${f.morale ? ` | morale ${f.morale}` : ''}${f.stats ? ` | ${f.stats}` : ''}`, acted: false });
+                }
+                if (missing.length) throw new Error(`No numbers for: ${missing.join(', ')}. Give each foe a cr from the built encounter's composition, or record their build with dm_person first.`);
+                const known = specs.every((f) => { const k = findPerson(f.name || ''); return k && S.people[k].build; });
+                if (!S.scene.encounter && !known && !a.unbuilt_reason) throw new Error('No encounter is built. Violence is rolled, never chosen: call dm_encounter build first, then start the fight with its foes. Only if the fight cannot wait for that (the PC attacks someone already in the scene), pass unbuilt_reason.');
+                const order = (a.order || []).filter((o) => o && o.name).map((o) => ({ name: o.name, init: Number(o.init) || 0 }));
+                const lines = [];
+                for (const f of foes) if (!order.some((o) => norm(o.name) === norm(f.name))) { const r = d(20); order.push({ name: f.name, init: r + (f.build.init || 0) }); lines.push(`${f.name} init d20 ${r} ${sgn(f.build.init || 0)} = ${r + (f.build.init || 0)}`); }
+                const pcInit = [...S.rolls].reverse().find((r) => r.kind === 'initiative' && r.fresh);
+                const pcName = S.pc.name;
+                if (pcInit && !order.some((o) => norm(o.name) === norm(pcName))) order.push({ name: pcName, init: pcInit.results[0].total });
+                const pcIn = order.some((o) => norm(o.name) === norm(pcName));
+                S.combat = { round: 1, order: order.sort((x, y) => (y.init || 0) - (x.init || 0)), foes, positions: a.positions || '' };
                 S.scene.encounter = '';
-                ledger(`Combat started: ${S.combat.foes.map((f) => f.name).join(', ')}`);
-                return 'Combat started.';
+                ledger(`Combat started: ${foes.map((f) => f.name).join(', ')}${a.unbuilt_reason ? ` (unbuilt: ${a.unbuilt_reason})` : ''}`);
+                return `Combat started. Initiative: ${S.combat.order.map((o) => `${o.name} ${o.init}`).join(', ')}.${lines.length ? `\nRolled by the engine: ${lines.join('; ')}.` : ''}${pcIn ? '' : `\n${pcName} has no initiative yet: ask for it with dm_check (initiative). The engine puts it into the order when it is rolled.`}\nFoes: ${foes.map((f) => `${f.name} [${f.stats}]`).join(' || ')}`;
             }
             if (!S.combat) throw new Error('No combat in progress.');
             if (a.action === 'foe') {
@@ -973,6 +1474,114 @@ const TOOLS = [
             if (a.action === 'positions') { S.combat.positions = a.positions || ''; ledger('Positions updated'); return 'Positions updated.'; }
             if (a.action === 'end') { ledger(`Combat ended (round ${S.combat.round})`); S.combat = null; return 'Combat over.'; }
             throw new Error('Unknown action.');
+        },
+    },
+    {
+        name: 'dm_check',
+        displayName: 'Ask for a roll',
+        description: 'Ask the player for their roll. The engine shows a 🎲 button; the player taps it and the engine rolls with their roll sheet (bonuses, the sheet\'s own advantage, Elven Accuracy, Lucky, conditions, exhaustion), locks the result, and you get it in CURRENT STATE next turn. Never resolve a PC roll any other way. kind: check (a skill, tool or ability: name "Stealth", "Thieves\' tools", "DEX"), save (name the ability), attack (name the attack on her sheet; count = how many attacks; sneak true if an ally is next to the target: advantage already counts), initiative. adv: advantage or disadvantage from the situation (the engine adds the sheet\'s sources itself). dc for a flat check (shown to the player unless hidden_dc); vs for a contest (what it is against: "the brothers\' passive Perception 14"). After this call, end your reply at the request: nothing it gates is resolved until the roll comes back.',
+        properties: {
+            rolls: {
+                type: 'array',
+                items: {
+                    type: 'object',
+                    properties: {
+                        kind: { type: 'string', enum: ['check', 'save', 'attack', 'initiative'] }, name: { type: 'string' },
+                        adv: { type: 'string', enum: ['advantage', 'disadvantage', 'none'] }, adv_why: { type: 'string' },
+                        dc: { type: 'integer' }, hidden_dc: { type: 'boolean' }, vs: { type: 'string' }, count: { type: 'integer' }, sneak: { type: 'boolean' }, reason: { type: 'string' },
+                    },
+                    required: ['kind'],
+                },
+            },
+        },
+        required: ['rolls'],
+        action: (a) => {
+            needState();
+            if (!S.rs) throw new Error('The PC has no roll sheet in the engine yet. Ask the player in one line to set it up (🎲 → ✏️ Roll sheet), and for now name the check and DC and take their typed total.');
+            const out = [];
+            for (const r of Array.isArray(a.rolls) ? a.rolls : []) {
+                const kind = r.kind || 'check';
+                const t = rollTarget(kind, kind === 'initiative' ? 'init' : r.name || '');
+                const p = { id: `${Date.now().toString(36)}-${(++askSeq).toString(36)}-${Math.random().toString(36).slice(2, 6)}`, kind, name: kind === 'initiative' ? 'Initiative' : t.label, adv: r.adv || 'none', adv_why: r.adv_why || '', dc: Number.isInteger(r.dc) ? r.dc : null, hidden_dc: !!r.hidden_dc, vs: r.vs || '', count: kind === 'attack' ? Math.max(1, Math.min(4, r.count || 1)) : 1, sneak: r.sneak, reason: r.reason || '' };
+                S.pending = S.pending.filter((x) => !(x.kind === p.kind && norm(x.name) === norm(p.name)));
+                S.pending.push(p);
+                out.push(pendingText(p));
+            }
+            if (!out.length) throw new Error('No rolls given.');
+            ledger(`Asked the player for: ${out.join('; ')}`);
+            publicRolls.push(`asks for: ${out.join('; ')}`);
+            return `Waiting for the player's roll: ${out.join('; ')}. End your reply at the request; the result arrives with their next message.`;
+        },
+    },
+    {
+        name: 'dm_roll',
+        displayName: 'NPC dice',
+        description: 'Roll for NPCs and foes, from the bonuses on record (dm_person build, or a combat foe\'s row). The engine rolls and logs it, so numbers never drift. kind: check (what = the skill), save (what = the ability), attack (vs = target AC; damage = dice like "1d8+3", defaults to their row; sneak_dice for an NPC rogue: added once, never doubled), initiative, passive (no die: 10 + bonus). adv: advantage/disadvantage from the situation. vs: the number it is against (the PC\'s Stealth total, AC, a DC). against_pc true when the roll is to perceive, read or hit the PC: the PC\'s own effects that hinder it apply. secret true for rolls the PC must not see (a lie\'s Deception, a hidden Perception): logged for the DM only. If a bonus is not on record you get an error: record it once with dm_person build, then roll.',
+        properties: {
+            rolls: {
+                type: 'array',
+                items: {
+                    type: 'object',
+                    properties: {
+                        who: { type: 'string' }, kind: { type: 'string', enum: ['check', 'save', 'attack', 'initiative', 'passive'] }, what: { type: 'string' },
+                        adv: { type: 'string', enum: ['advantage', 'disadvantage', 'none'] }, vs: { type: 'integer' }, damage: { type: 'string' }, sneak_dice: { type: 'string' },
+                        against_pc: { type: 'boolean' }, secret: { type: 'boolean' }, reason: { type: 'string' },
+                    },
+                    required: ['who', 'kind'],
+                },
+            },
+        },
+        required: ['rolls'],
+        action: (a) => {
+            needState();
+            const out = [];
+            for (const r of Array.isArray(a.rolls) ? a.rolls : []) {
+                let res;
+                try { res = npcRoll(r); } catch (e) { out.push(`Error (${r.who}): ${e.message}`); continue; }
+                out.push(res.text);
+                S.npcRolls.push({ day: S.scene.day, text: res.text, secret: !!r.secret, reason: r.reason || '' });
+                if (S.npcRolls.length > 40) S.npcRolls.splice(0, S.npcRolls.length - 40);
+                if (!r.secret) publicRolls.push(res.text);
+                ledger(`NPC roll${r.secret ? ' (secret)' : ''}: ${res.text}`);
+            }
+            if (!out.length) throw new Error('No rolls given.');
+            return out.join('\n');
+        },
+    },
+    {
+        name: 'dm_encounter',
+        displayName: 'Encounter',
+        description: 'Encounters are rolled, never chosen. action check: the encounter check for each watch spent out (travel, a stakeout, walking the city, resting in the wild): watches = how many; the engine rolls d20 + Tension vs the Danger threshold, moves Tension, and on a hit builds the encounter at once. action build: roll a new encounter now (violence about to start with no built encounter, a Scene Check that calls for one, a place first scouted). region: the encounter-table column (e.g. CITY, TUNNELS, WILD, DEEP). type_known: give it only when the scene is already violent (skips TYPE). who_hint: an active Front or open thread that fits. A met check or a built encounter must reach the scene; it can be a conversation if TYPE says so, but it can\'t be folded into scenery.',
+        properties: {
+            action: { type: 'string', enum: ['check', 'build'] }, watches: { type: 'integer' }, region: { type: 'string' }, danger: { type: 'integer' },
+            type_known: { type: 'string' }, who_hint: { type: 'string' }, reason: { type: 'string' },
+        },
+        required: ['action'],
+        action: (a) => {
+            needState();
+            const sc = S.scene;
+            if (a.action === 'build') {
+                const b = buildEncounter(a);
+                return `ENCOUNTER (rolled by the engine; use it):\n${b.lines.join('\n')}\nRecorded as the pending encounter. Build any classed NPC per the Encounter Engine and record them with dm_person build; start the fight with dm_combat when violence starts.`;
+            }
+            const n = Math.max(1, Math.min(6, Number(a.watches) || 1));
+            const dg = Math.max(1, Math.min(5, Number(a.danger) || sc.danger || 1));
+            const thr = ENC_THRESH[dg];
+            const lines = [];
+            for (let w = 1; w <= n; w++) {
+                const r = d(20); const tot = r + (sc.tension || 0);
+                const met = r === 20 || (r !== 1 && tot >= thr);
+                lines.push(`Watch ${w}: d20 ${r} + Tension ${sc.tension || 0} = ${tot} vs ${thr} (Danger ${dg})${r === 20 ? ' — natural 20' : r === 1 ? ' — natural 1' : ''} — ${met ? 'MET' : 'miss'}`);
+                if (met) {
+                    sc.tension = 0;
+                    const b = buildEncounter(a);
+                    ledger(`Encounter check met (watch ${w} of ${n})`);
+                    return `${lines.join('\n')}\nTension → 0. The encounter happens in watch ${w}; stop any time skip there.\n${b.lines.join('\n')}\nIt must reach the scene now (TYPE decides whether it is a fight). Record the time with dm_scene watch.`;
+                }
+                sc.tension = Math.min(6, (sc.tension || 0) + 1);
+            }
+            ledger(`Encounter check ×${n}: no encounter; Tension ${sc.tension}`);
+            return `${lines.join('\n')}\nNo encounter. Tension now ${sc.tension}. Record the time with dm_scene watch.`;
         },
     },
 ];
@@ -1333,6 +1942,196 @@ async function editSpellRules(name, draft = null) {
     await commitEdit([`${name ? 'spell rules edited' : 'custom spell added'}: ${entry.n}`]);
 }
 
+// ---------------------------------------------------------------- rolls: the 🎲 popup and the roll sheet (0.11)
+
+function rollTargetsForSelect() {
+    const rs = S.rs; const o = [];
+    o.push(['Skills', [...new Set([...Object.keys(rs.skills), ...Object.keys(SKILL_ABIL)])].sort().map((k) => [`check|${k}`, `${k} ${sgn(rollTargetSafe('check', k)?.mod ?? 0)}`])]);
+    o.push(['Saves', ABIL.map((a) => [`save|${a}`, `${a} save ${sgn(rs.saves[a] ?? rs.abil[a] ?? 0)}`])]);
+    o.push(['Ability checks', ABIL.map((a) => [`check|${a}`, `${a} ${sgn(rs.abil[a] ?? 0)}`])]);
+    if (Object.keys(rs.tools).length) o.push(['Tools', Object.entries(rs.tools).map(([k, v]) => [`check|${k}`, `${k} ${sgn(v)}`])]);
+    if (rs.attacks.length) o.push(['Attacks', rs.attacks.map((x) => [`attack|${x.name}`, `${x.name} ${sgn(x.bonus)} (${x.dmg}${x.sneak && rs.sneak ? ` + Sneak ${rs.sneak}` : ''})`])]);
+    o.push(['Other', [['initiative|Initiative', `Initiative ${sgn(rs.init)}`]]]);
+    return o;
+}
+function rollTargetSafe(kind, name) { try { return rollTarget(kind, name); } catch { return null; } }
+
+async function showRolls() {
+    if (!S) return noCampaign();
+    const c = ctx();
+    if (!S.rs) {
+        const r = await popup('<h3>🎲 Rolls</h3><p>This campaign has no roll sheet yet. The roll sheet holds your bonuses and attacks, so the engine can make your rolls for you and lock them.</p><p class="dme-muted">Load it from the campaign\'s preset if it has one, or make it by hand (or have the AI read your persona).</p>', { customButtons: [{ text: '📦 Load from preset', result: 1001 }, { text: '✏️ Make roll sheet', result: 1002 }] });
+        if (r === 1001) return loadRollsFromPreset();
+        if (r === 1002) return editRollSheet();
+        return;
+    }
+    const lk = findRes(S.rs.luckyRes || 'Lucky');
+    const luck = lk ? S.res[lk].cur : 0;
+    const id = `dme_roll_${Date.now()}`;
+    let h = `<h3>🎲 Rolls</h3><div id="${id}">`;
+    if (S.pending.length) {
+        h += '<h4>The DM asks for</h4>';
+        for (const p of S.pending) {
+            const t = rollTargetSafe(p.kind, p.kind === 'initiative' ? 'init' : p.name);
+            h += `<div class="dme-req"><div class="menu_button dme-rollbtn" data-pid="${esc(p.id)}">🎲 ${esc(pendingText(p))}</div>${t ? `<span class="dme-muted">${sgn(t.mod)}${p.reason ? ' · ' + esc(p.reason) : ''}</span>` : ''}</div>`;
+        }
+    } else h += '<p class="dme-muted">The DM hasn\'t asked for a roll. You can still roll something below; the DM sees it marked as yours.</p>';
+    h += '<h4>Options</h4><div class="dme-row">';
+    h += `<label class="dme-field dme-check"><input type="checkbox" data-o="lucky" ${luck ? '' : 'disabled'}><span>Spend a Luck Point: advantage (${luck} left)</span></label>`;
+    h += `<label class="dme-field"><span>Add to the roll (Guidance 1d4, a maneuver die…)</span><input class="text_pole" data-o="extra" placeholder="e.g. 1d4"></label>`;
+    h += '</div><div class="dme-row">';
+    h += `<label class="dme-field"><span>Add to damage (a maneuver die…)</span><input class="text_pole" data-o="dmgExtra" placeholder="e.g. 1d8"></label>`;
+    h += `<label class="dme-field"><span>Sneak Attack dice spent on Cunning Strike</span><input class="text_pole dme-num" type="number" min="0" max="10" data-o="cs" value="0"></label>`;
+    h += '</div>';
+    h += '<h4>Roll something unasked</h4><div class="dme-row">';
+    h += `<select class="text_pole" data-o="what">${rollTargetsForSelect().map(([g, opts]) => `<optgroup label="${esc(g)}">${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+    h += '<select class="text_pole" data-o="adv"><option value="none">straight</option><option value="advantage">advantage (you claim it)</option><option value="disadvantage">disadvantage</option></select>';
+    h += '<input class="text_pole dme-num" type="number" min="1" max="4" value="1" data-o="count" title="Attacks">';
+    h += '<label class="dme-field dme-check"><input type="checkbox" data-o="sneak"><span>Ally next to the target (Sneak Attack)</span></label>';
+    h += '<div class="menu_button" data-free>🎲 Roll</div></div>';
+    const recent = [...S.rolls].reverse().slice(0, 6);
+    if (recent.length) h += `<h4>Recent rolls</h4><ul>${recent.map((r) => `<li>${r.fresh ? '<b>new</b> ' : ''}${esc(rollText(r, true))}</li>`).join('')}</ul>`;
+    h += `<label class="dme-field dme-check"><input type="checkbox" data-o="allowTyped" ${S.meta.allowTyped ? 'checked' : ''}><span>Let the DM accept totals I type (from another roller). Off = only engine rolls count.</span></label>`;
+    h += '</div>';
+    let action = null;
+    let typedChanged = false;
+    const readOpts = (dlg) => {
+        const v = (k) => dlg.querySelector(`[data-o="${k}"]`);
+        return { lucky: !!v('lucky')?.checked, extra: v('extra')?.value.trim(), dmgExtra: v('dmgExtra')?.value.trim(), cs: Number(v('cs')?.value) || 0, sneak: !!v('sneak')?.checked, what: v('what')?.value, adv: v('adv')?.value, count: Number(v('count')?.value) || 1, allowTyped: !!v('allowTyped')?.checked };
+    };
+    const r = await c.callGenericPopup(`<div class="dme-wrap dme-form">${h}</div>`, c.POPUP_TYPE.TEXT, '', {
+        wide: true, large: true, allowVerticalScrolling: true, leftAlign: true, okButton: 'Close', customButtons: [{ text: '✏️ Roll sheet', result: 1001 }],
+        onOpen: (pp) => {
+            const root = pp.dlg.querySelector(`#${id}`);
+            root.addEventListener('click', (e) => {
+                const b = e.target.closest('[data-pid],[data-free]');
+                if (!b) return;
+                action = { pid: b.getAttribute('data-pid'), free: b.hasAttribute('data-free'), o: readOpts(pp.dlg) };
+                pp.complete(4001);
+            });
+        },
+        onClosing: (pp) => { const o = readOpts(pp.dlg); if (o.allowTyped !== !!S.meta.allowTyped) { S.meta.allowTyped = o.allowTyped; typedChanged = true; } return true; },
+    });
+    if (r === 1001) return editRollSheet();
+    if (typedChanged) { ledger(`Typed totals ${S.meta.allowTyped ? 'allowed' : 'not allowed'}`); await postNote(`⚙️ Typed totals are ${S.meta.allowTyped ? 'now accepted as unverified' : 'no longer accepted: only engine rolls count'}.`); }
+    if (!action) return;
+    try {
+        let req;
+        if (action.pid) req = { ...(S.pending.find((p) => p.id === action.pid) || {}) };
+        else { const [kind, ...rest] = String(action.o.what).split('|'); req = { kind, name: rest.join('|'), adv: action.o.adv, count: action.o.count }; }
+        if (!req.kind) throw new Error('That request is gone.');
+        const rec = performRoll(req, action.o);
+        if (rec.locked) {
+            // Already rolled: rolls are locked. If the note was deleted, bring the same result back.
+            const inState = S.rolls.some((x) => x.key === rec.key);
+            if (!inState) { delete rec.locked; acceptRoll(rec); await postNote(`🔒 <b>Locked roll</b> (already made; rolls are never made twice): ${esc(rollText(rec, true))}`); }
+            else toast(`Already rolled, and rolls are locked: ${rollText(rec, true)}`, 'warning');
+            return;
+        }
+        await postNote(`🎲 ${esc(rollText(rec, true))}`);
+    } catch (e) { toast(e.message, 'error'); }
+}
+
+async function editRollSheet(draftIn = null) {
+    const rs = normRollSheet(draftIn || S.rs || {});
+    let h = '<h3>✏️ Roll sheet</h3><p class="dme-muted">The numbers the engine rolls with. Totals already include proficiency, expertise and magic. "Applies to" for advantage rows: a skill (Stealth), save:DEX, check:DEX, attack:Pow-Pow, attacks (all), or init.</p>';
+    h += '<div class="dme-row">' + field('Initiative bonus', 'init', rs.init, 'number') + field('Sneak Attack dice (e.g. 3d6, blank if none)', 'sneak', rs.sneak) + field('Crits on (natural)', 'critMin', rs.critMin, 'number') + field('Lucky use name', 'luckyRes', rs.luckyRes) + '</div>';
+    h += field('Elven Accuracy: with advantage on a DEX, INT, WIS or CHA attack, roll three d20s', 'elvenAccuracy', rs.elvenAccuracy, 'check');
+    h += '<h3>Ability modifiers</h3>' + editTable('abil', [{ k: 'k', label: 'Ability' }, { k: 'v', label: 'Mod', type: 'number', def: 0 }], ABIL.map((a) => ({ k: a, v: rs.abil[a] ?? 0 })), '+ Add');
+    h += '<h3>Saves</h3>' + editTable('saves', [{ k: 'k', label: 'Save' }, { k: 'v', label: 'Bonus', type: 'number', def: 0 }], ABIL.map((a) => ({ k: a, v: rs.saves[a] ?? rs.abil[a] ?? 0 })), '+ Add');
+    h += '<h3>Skills <span class="dme-muted">(any skill not listed rolls with its ability modifier)</span></h3>' + editTable('skills', [{ k: 'k', label: 'Skill' }, { k: 'v', label: 'Bonus', type: 'number', def: 0 }], Object.entries(rs.skills).map(([k, v]) => ({ k, v })), '+ Add skill');
+    h += '<h3>Tools</h3>' + editTable('tools', [{ k: 'k', label: 'Tool' }, { k: 'v', label: 'Bonus', type: 'number', def: 0 }], Object.entries(rs.tools).map(([k, v]) => ({ k, v })), '+ Add tool');
+    h += '<h3>Passives</h3>' + editTable('passive', [{ k: 'k', label: 'Passive' }, { k: 'v', label: 'Value', type: 'number', def: 10 }], Object.entries(rs.passive).map(([k, v]) => ({ k, v })), '+ Add passive');
+    h += '<h3>Attacks</h3>' + editTable('attacks', [{ k: 'name', label: 'Attack' }, { k: 'bonus', label: 'To hit', type: 'number', def: 0 }, { k: 'ability', label: 'Ability', type: 'select', options: ABIL, def: 'DEX' }, { k: 'dmg', label: 'Damage', def: '1d6' }, { k: 'type', label: 'Type' }, { k: 'sneak', label: 'Sneak', type: 'check' }], rs.attacks, '+ Add attack');
+    h += '<h3>Always advantage on</h3>' + editTable('autoAdv', [{ k: 'on', label: 'Applies to' }, { k: 'why', label: 'Why' }], rs.autoAdv, '+ Add');
+    h += '<h3>Always disadvantage on</h3>' + editTable('autoDis', [{ k: 'on', label: 'Applies to' }, { k: 'why', label: 'Why' }], rs.autoDis, '+ Add');
+    h += '<h3>Others have disadvantage against her</h3><p class="dme-muted">Their roll (Perception, attacks) when it is against her: e.g. Perception, Cloak of Elvenkind.</p>' + editTable('againstMe', [{ k: 'on', label: 'Their roll' }, { k: 'why', label: 'Why' }], rs.againstMe, '+ Add');
+    const c = ctx();
+    let captured = null;
+    const r = await c.callGenericPopup(`<div class="dme-wrap dme-form">${h}</div>`, c.POPUP_TYPE.CONFIRM, '', {
+        okButton: 'Save', cancelButton: 'Cancel', wide: true, large: true, allowVerticalScrolling: true, leftAlign: true,
+        customButtons: [{ text: '🧠 Read my persona (AI)', result: 1001 }, { text: '📦 Load from preset', result: 1002 }],
+        onOpen: (p) => {
+            p.dlg.querySelectorAll('[data-add]').forEach((btn) => btn.addEventListener('click', () => {
+                const table = p.dlg.querySelector(`table[data-ed="${btn.getAttribute('data-add')}"]`);
+                const row = table.querySelector('tr[data-tpl]').cloneNode(true);
+                row.removeAttribute('data-tpl'); row.setAttribute('data-row', ''); row.style.display = '';
+                table.querySelector('tbody').appendChild(row); bindRow(row);
+            }));
+            p.dlg.querySelectorAll('tr[data-row]').forEach(bindRow);
+        },
+        onClosing: (p) => {
+            const fields = {}; p.dlg.querySelectorAll('[data-f]').forEach((el) => { fields[el.getAttribute('data-f')] = readEl(el); });
+            const tables = {};
+            p.dlg.querySelectorAll('table[data-ed]').forEach((t) => { tables[t.getAttribute('data-ed')] = [...t.querySelectorAll('tr[data-row]')].filter((x) => !x.classList.contains('dme-deleted')).map((x) => { const o = {}; x.querySelectorAll('[data-k]').forEach((el) => { o[el.getAttribute('data-k')] = readEl(el); }); return o; }); });
+            captured = { fields, tables }; return true;
+        },
+    });
+    if (r === 1001) return rollSheetFromPersona();
+    if (r === 1002) return loadRollsFromPreset();
+    if (r !== c.POPUP_RESULT.AFFIRMATIVE || !captured) return;
+    const f = captured.fields; const t = captured.tables;
+    const kv = (rows) => Object.fromEntries((rows || []).filter((x) => String(x.k).trim()).map((x) => [String(x.k).trim(), Number(x.v) || 0]));
+    const next = normRollSheet({
+        init: f.init, sneak: f.sneak, critMin: f.critMin, luckyRes: f.luckyRes, elvenAccuracy: f.elvenAccuracy,
+        abil: Object.fromEntries(Object.entries(kv(t.abil)).map(([k, v]) => [abilKey(k) || k.toUpperCase(), v])),
+        saves: Object.fromEntries(Object.entries(kv(t.saves)).map(([k, v]) => [abilKey(k) || k.toUpperCase(), v])),
+        skills: kv(t.skills), tools: kv(t.tools), passive: kv(t.passive), attacks: t.attacks, autoAdv: t.autoAdv, autoDis: t.autoDis, againstMe: t.againstMe,
+    });
+    const changed = JSON.stringify(next) !== JSON.stringify(S.rs);
+    S.rs = next;
+    await commitEdit(changed ? ['roll sheet updated'] : []);
+}
+
+async function rollSheetFromPersona() {
+    const c = ctx();
+    const persona = c.powerUserSettings?.persona_description || '';
+    if (!persona) return toast('No persona found to read.', 'warning');
+    if (busy) return toast('Busy with another job; try again in a moment.', 'warning');
+    busy = true;
+    let rs;
+    try {
+        toast('Reading the persona for the roll sheet…');
+        const system = 'You turn a D&D 2024 character sheet into a roll sheet for a dice engine. You answer with one JSON object and nothing else.';
+        const prompt = `CHARACTER SHEET:\n${persona}\n\nReturn the bonuses exactly as the sheet states them (totals including proficiency, expertise, magic and homebrew; never recompute what the sheet gives). Skills: only those the sheet lists with a bonus. A skill that uses another ability on this sheet keeps the sheet's number. autoAdv: what always gives advantage ("Stealth" for a cloak, "save:DEX" for a feature). againstMe: what others roll with disadvantage against her ("Perception" if she is hard to see). Attacks: every attack she makes, with ability (STR/DEX/...), damage dice with the flat modifier ("1d10+8"), damage type, and sneak true if Sneak Attack can apply.\nReturn: {"abil":{"STR":0,"DEX":0,"CON":0,"INT":0,"WIS":0,"CHA":0},"saves":{"STR":0,...},"skills":{"Stealth":0},"tools":{"Thieves' tools":0},"init":0,"passive":{"Perception":10,"Investigation":10,"Insight":10},"attacks":[{"name":"","bonus":0,"ability":"DEX","dmg":"1d6+3","type":"","sneak":false}],"sneak":"3d6 or empty","critMin":20,"elvenAccuracy":false,"luckyRes":"Lucky","autoAdv":[{"on":"Stealth","why":""}],"autoDis":[],"againstMe":[{"on":"Perception","why":""}]}`;
+        const j = extractJson(await askAI(system, prompt));
+        if (!j || !j.abil) throw new Error('The AI did not return a usable roll sheet.');
+        rs = normRollSheet(j);
+    } catch (e) { busy = false; return toast(`Could not read the persona: ${e.message}`, 'error'); }
+    busy = false;
+    toast('Check every number before saving.', 'info');
+    return editRollSheet(rs);
+}
+
+/** Load the roll sheet and encounter tables from a preset into this campaign, leaving everything else alone. */
+async function loadRollsFromPreset() {
+    if (!S) return noCampaign();
+    const c = ctx();
+    let starts = [];
+    try { starts = await (await fetch(new URL('./presets/index.json', import.meta.url))).json(); } catch { starts = []; }
+    if (!starts.length) return toast('No presets found.', 'warning');
+    const match = starts.findIndex((p) => norm(p.label) === norm(S.meta.label));
+    const r = await c.callGenericPopup(`<div class="dme-wrap"><h3>📦 Load from a preset</h3><p>Copies the preset's <b>roll sheet</b> and <b>encounter tables</b> into this campaign. Nothing else changes: not the sheet, the gear, the people or the story.</p>${match >= 0 ? `<p class="dme-muted">This campaign looks like <b>${esc(starts[match].label)}</b>.</p>` : ''}</div>`, c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Cancel', customButtons: starts.map((p, i) => ({ text: p.label, result: 2000 + i })) });
+    if (!(r >= 2000 && starts[r - 2000])) return;
+    try {
+        const p = await loadPreset(starts[r - 2000].file);
+        const sum = [];
+        if (p.rs) { S.rs = normRollSheet(p.rs); sum.push(`roll sheet from ${starts[r - 2000].label}`); }
+        if (p.tables) { S.tables = clone(p.tables); sum.push('encounter tables'); }
+        if (!sum.length) return toast('That preset has no roll sheet or tables.', 'warning');
+        await commitEdit(sum);
+        toast('Loaded. Check it under 🎲 → ✏️ Roll sheet.', 'success');
+    } catch (e) { toast(e.message, 'error'); }
+}
+
+function updateRollIcon() {
+    const el = document.getElementById('dme_quick_roll');
+    if (!el) return;
+    const n = S?.pending?.length || 0;
+    el.classList.toggle('dme-pending', n > 0);
+    el.title = n ? `Roll: the DM asks for ${S.pending.map(pendingText).join('; ')}` : 'Roll dice';
+}
+
 // ---------------------------------------------------------------- people
 
 async function showPeople() {
@@ -1426,6 +2225,8 @@ async function showTruths() {
     if (ok !== c.POPUP_RESULT.AFFIRMATIVE) return;
     let h = '<h3>Truths</h3>';
     h += S.truths.length ? `<table>${S.truths.map((t) => `<tr><td><b>${esc(t.key)}</b><div class="dme-muted">Day ${t.day}</div></td><td>${esc(t.text)}</td></tr>`).join('')}</table>` : '<p class="dme-muted">None recorded.</p>';
+    const secret = S.npcRolls.filter((r) => r.secret);
+    if (secret.length) h += `<h3>Secret NPC rolls</h3><ul>${secret.slice(-15).reverse().map((r) => `<li><span class="dme-muted">Day ${r.day}</span> ${esc(r.text)}${r.reason ? ` <span class="dme-muted">(${esc(r.reason)})</span>` : ''}</li>`).join('')}</ul>`;
     if (S.fronts.length) {
         h += '<h3>World Fronts</h3>';
         for (const f of S.fronts) {
@@ -1498,11 +2299,11 @@ async function doSync() {
     let ops;
     try {
         toast('Reading the recent story against the sheet…');
-        const toolDocs = TOOLS.filter((t) => !['dm_truth', 'dm_combat'].includes(t.name)).map((t) => `${t.name}: ${t.description} Args: ${JSON.stringify(t.properties)}`).join('\n');
+        const toolDocs = TOOLS.filter((t) => !['dm_truth', 'dm_combat', 'dm_check', 'dm_roll', 'dm_encounter'].includes(t.name)).map((t) => `${t.name}: ${t.description} Args: ${JSON.stringify(t.properties)}`).join('\n');
         const system = 'You audit a tabletop campaign tracker against the story. You answer with one JSON object and nothing else.';
         const prompt = `TRACKER STATE (JSON):\n${stateSummaryForAI()}\n\nRECENT STORY (oldest first):\n${recentChatText()}\n\nTASK: find changes the story clearly shows that the tracker does not have, or has wrong: HP, conditions, uses spent, items gained or lost or moved, coin, spells prepared, people met or attitudes changed, who is present, scene (watch, location), clocks, threats. Only what the story states plainly; no guesses, no hidden facts. Never advance the day. Ignore anything the tracker already shows.\n\nTOOLS YOU MAY USE:\n${toolDocs}\n\nReturn: {"ops":[{"tool":"dm_item","args":{...},"why":"short quote or reason"}]}. Return {"ops":[]} if the tracker is right.`;
         const j = extractJson(await askAI(system, prompt));
-        ops = Array.isArray(j?.ops) ? j.ops.filter((o) => TOOL[o.tool] && !['dm_truth', 'dm_combat'].includes(o.tool)).map((o) => { if (o.tool === 'dm_scene' && o.args) delete o.args.day; return o; }) : null;
+        ops = Array.isArray(j?.ops) ? j.ops.filter((o) => TOOL[o.tool] && !['dm_truth', 'dm_combat', 'dm_check', 'dm_roll', 'dm_encounter'].includes(o.tool)).map((o) => { if (o.tool === 'dm_scene' && o.args) delete o.args.day; return o; }) : null;
         if (!ops) throw new Error('The AI did not return a usable answer.');
     } catch (e) {
         busy = false;
@@ -1999,7 +2800,7 @@ async function startCampaign(obj, label) {
     refreshWorld();
     c.chatMetadata.dme_base = clone(S);
     await c.saveMetadata();
-    await postNote(`🆕 <b>Campaign started</b> — ${esc(S.meta.label || S.pc.name)}. The icons by the chat box (📜 ✨ 👥 🌍 🎲) open the sheet, spells, people, world, and the DM Engine menu.`);
+    await postNote(`🆕 <b>Campaign started</b> — ${esc(S.meta.label || S.pc.name)}. By the chat box: 🎲 rolls your dice (it glows when the DM asks for a roll), and the d20 opens the DM Engine menu: sheet, spells, people, world and the rest.`);
     const op = obj.opening;
     if (op?.playerKnows) {
         const lines = [op.playerKnows.intro ? esc(op.playerKnows.intro) : ''];
@@ -2093,9 +2894,10 @@ async function showSetup() {
         <p>${S ? 'This chat already has a campaign. Starting a new one replaces its state from this point on.' : 'This chat has no campaign yet.'}</p>
         <p><b>🆕 New campaign</b>: describe the start in plain words; the engine reads your persona and builds the sheet for you to check.</p>
         ${starts.map((p) => `<p><b>${esc(p.button)}</b>: ${esc(p.desc || p.label)}.</p>`).join('')}
+        <p><b>📦 Roll sheet & tables from preset</b>: give a running campaign its preset's roll sheet and encounter tables, without touching anything else.</p>
         <p><b>Edit raw state</b>: every value as JSON, for anything the ✏️ buttons don't cover.</p>
         <p class="dme-muted">DM Engine ${VERSION} · spell library: SRD 5.2, ${LIB.size} spells (CC-BY-4.0, Wizards of the Coast)</p></div>`,
-    c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Close', customButtons: [{ text: '🆕 New campaign', result: 1001 }, ...starts.map((p, i) => ({ text: p.button, result: 2000 + i })), { text: 'Edit raw state', result: 1003 }, { text: 'Clear campaign', result: 1004 }] });
+    c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Close', customButtons: [{ text: '🆕 New campaign', result: 1001 }, ...starts.map((p, i) => ({ text: p.button, result: 2000 + i })), { text: '📦 Roll sheet & tables from preset', result: 1005 }, { text: 'Edit raw state', result: 1003 }, { text: 'Clear campaign', result: 1004 }] });
     const confirmReplace = async () => !S || (await c.callGenericPopup('Replace this chat\'s campaign?', c.POPUP_TYPE.CONFIRM)) === c.POPUP_RESULT.AFFIRMATIVE;
     if (r === 1001) { if (await confirmReplace()) await newCampaignWizard(); }
     else if (r >= 2000 && starts[r - 2000]) {
@@ -2113,6 +2915,9 @@ async function showSetup() {
         ledger('State edited by the player');
         refreshWorld();
         await postNote('✏️ <b>State edited by the player.</b>');
+    } else if (r === 1005) {
+        if (!S) return noCampaign();
+        await loadRollsFromPreset();
     } else if (r === 1004) {
         const ok = await c.callGenericPopup('Remove the DM Engine campaign from this chat?', c.POPUP_TYPE.CONFIRM);
         if (ok !== c.POPUP_RESULT.AFFIRMATIVE) return;
@@ -2130,7 +2935,7 @@ async function showSetup() {
 async function openHub() {
     const c = ctx();
     const buttons = [
-        ['📜 Sheet', showSheet], ['✨ Spells, maneuvers & uses', showSpells], ['👥 People', showPeople], ['🌍 World', showWorld],
+        ['🎲 Roll', showRolls], ['📜 Sheet', showSheet], ['✨ Spells, maneuvers & uses', showSpells], ['👥 People', showPeople], ['🌍 World', showWorld],
         ['🛏️ Rest', doRest], ['🌅 New day', doNewDay], ['🔁 Sync', doSync], ['📖 Chronicle', showChronicle], ['✂️ Trim chat', trimChat], ['🔒 Truths', showTruths], ['⚙️ Setup', showSetup],
         ['🔄 Reload chat', reloadChat],
     ];
@@ -2169,12 +2974,10 @@ function addMenuButton() {
 
 function addQuickIcons() {
     const host = document.getElementById('leftSendForm');
-    if (!host || document.getElementById('dme_quick_sheet')) return;
+    if (!host || document.getElementById('dme_quick_roll')) return;
+    // Only the roll dice and the menu sit by the chat box; the sheet, spells, people and world open from the menu.
     const icons = [
-        ['dme_quick_sheet', 'fa-scroll', 'Character sheet', showSheet],
-        ['dme_quick_spells', 'fa-book-open', 'Spells & uses', showSpells],
-        ['dme_quick_people', 'fa-users', 'People', showPeople],
-        ['dme_quick_world', 'fa-earth-americas', 'World', showWorld],
+        ['dme_quick_roll', 'fa-dice', 'Roll dice', showRolls],
         ['dme_quick_menu', 'fa-dice-d20', 'DM Engine menu', openHub],
     ];
     for (const [id, icon, title, fn] of icons) {
@@ -2194,6 +2997,7 @@ function registerCommands() {
     if (!c.SlashCommandParser || !c.SlashCommand) return;
     const cmd = (name, fn, help) => c.SlashCommandParser.addCommandObject(c.SlashCommand.fromProps({ name, callback: async () => { await fn(); return ''; }, helpString: help }));
     cmd('dm', openHub, 'Open the DM Engine menu.');
+    cmd('dm-roll', showRolls, 'Roll dice: answer the DM\'s request, or roll something yourself.');
     cmd('dm-sheet', showSheet, 'Show the character sheet.');
     cmd('dm-spells', showSpells, 'Show spells and uses.');
     cmd('dm-people', showPeople, 'Show people met.');
@@ -2230,7 +3034,8 @@ function onToolCallsPerformed() {
         const counts = {};
         for (const i of inv) counts[i.displayName || i.name] = (counts[i.displayName || i.name] || 0) + 1;
         const errs = inv.filter((i) => String(i.result || '').startsWith('Error')).length;
-        mes.mes = `📝 <i>Recorded: ${esc(Object.entries(counts).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', '))}${errs ? ` (${errs} to fix)` : ''}</i>`;
+        mes.mes = `📝 <i>Recorded: ${esc(Object.entries(counts).map(([k, n]) => (n > 1 ? `${k} ×${n}` : k)).join(', '))}${errs ? ` (${errs} to fix)` : ''}</i>${publicRolls.length ? `<br>🎲 ${esc(publicRolls.join(' · '))}` : ''}`;
+        publicRolls = [];
         if (Array.isArray(mes.swipes)) mes.swipes[mes.swipe_id || 0] = mes.mes;
     }
     stampMessage(mes);
@@ -2302,7 +3107,12 @@ async function onMessageReceived() {
     for (let i = chat.length - 1; i >= 0 && !chat[i]?.is_user; i--) {
         if (chat[i]?.extra?.dme_reasoning) { delete chat[i].extra.dme_reasoning; changed = true; }
     }
-    if (dirty && S) { stampMessage(chat[chat.length - 1]); changed = true; }
+    const last = chat[chat.length - 1];
+    if (S && last && !last.is_user && !last.is_system && String(last.mes || '').trim() && S.rolls.some((r) => r.fresh)) {
+        for (const r of S.rolls) r.fresh = false;
+        dirty = true;
+    }
+    if (dirty && S) { stampMessage(last); changed = true; }
     if (changed) await ctx().saveChat();
     updateInjections();
 }
@@ -2313,7 +3123,7 @@ function onGenerationEnded() {
 }
 
 // exposed for testing and power users
-globalThis.DMEngine = { get state() { return S; }, set state(v) { S = v; }, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle };
+globalThis.DMEngine = { get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle };
 
 jQuery(async () => {
     const c = ctx();

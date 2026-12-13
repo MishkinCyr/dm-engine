@@ -568,5 +568,346 @@
         }
       }
     ]
+  },
+  "rs": {
+    "abil": {
+      "STR": -1,
+      "DEX": 7,
+      "CON": 2,
+      "INT": 5,
+      "WIS": -1,
+      "CHA": 1
+    },
+    "saves": {
+      "STR": -1,
+      "DEX": 10,
+      "CON": 2,
+      "INT": 8,
+      "WIS": -1,
+      "CHA": 1
+    },
+    "skills": {
+      "Stealth": 13,
+      "Sleight of Hand": 13,
+      "Perception": 11,
+      "Investigation": 11,
+      "Arcana": 11,
+      "Acrobatics": 10,
+      "Insight": -1,
+      "Survival": -1
+    },
+    "tools": {
+      "Tinker's tools": 11,
+      "Thieves' tools": 10
+    },
+    "init": 10,
+    "passive": {
+      "Perception": 21,
+      "Investigation": 21,
+      "Insight": 9
+    },
+    "attacks": [
+      {
+        "name": "Pow-Pow",
+        "bonus": 13,
+        "ability": "DEX",
+        "dmg": "1d10+8",
+        "type": "force",
+        "sneak": true
+      },
+      {
+        "name": "Unarmed strike",
+        "bonus": 10,
+        "ability": "DEX",
+        "dmg": "1d4+7",
+        "type": "bludgeoning",
+        "sneak": true
+      },
+      {
+        "name": "Pistol-whip",
+        "bonus": 10,
+        "ability": "DEX",
+        "dmg": "1d4+7",
+        "type": "bludgeoning",
+        "sneak": true
+      }
+    ],
+    "sneak": "3d6",
+    "critMin": 20,
+    "elvenAccuracy": true,
+    "luckyRes": "Lucky",
+    "autoAdv": [
+      {
+        "on": "Stealth",
+        "why": "Cloak of Elvenkind"
+      },
+      {
+        "on": "save:DEX",
+        "why": "Faerzress"
+      }
+    ],
+    "autoDis": [],
+    "againstMe": [
+      {
+        "on": "Perception",
+        "why": "Cloak of Elvenkind: disadvantage on Perception to see her"
+      }
+    ]
+  },
+  "tables": {
+    "regions": {
+      "CITY": {
+        "type": [
+          [
+            1,
+            20,
+            "Combat"
+          ],
+          [
+            21,
+            50,
+            "Social"
+          ],
+          [
+            51,
+            65,
+            "Discovery"
+          ],
+          [
+            66,
+            75,
+            "Hazard"
+          ],
+          [
+            76,
+            85,
+            "Omen"
+          ],
+          [
+            86,
+            100,
+            "Front"
+          ]
+        ],
+        "who": [
+          "house patrol on a sweep",
+          "a minor noble and retinue",
+          "Bregan D'aerthe mercenaries",
+          "a priestess and acolytes",
+          "a Sorcere mage and apprentice",
+          "a rival blade",
+          "slavers and stock",
+          "a merchant factor and guards",
+          "debt collectors",
+          "drunk house soldiers off duty",
+          "a courtesan with a patron's problem",
+          "street gang (goblins, half-drow, orcs)",
+          "a poisoner's errand-runner",
+          "a duergar trade envoy",
+          "a lost or escaped slave",
+          "a drug seller and buyers",
+          "an informer selling anything",
+          "a spider-kin or temple beast loose",
+          "an artisan with a commission",
+          "someone she has met before"
+        ]
+      },
+      "TUNNELS": {
+        "type": [
+          [
+            1,
+            30,
+            "Combat"
+          ],
+          [
+            31,
+            50,
+            "Social"
+          ],
+          [
+            51,
+            65,
+            "Discovery"
+          ],
+          [
+            66,
+            80,
+            "Hazard"
+          ],
+          [
+            81,
+            90,
+            "Omen"
+          ],
+          [
+            91,
+            100,
+            "Front"
+          ]
+        ],
+        "who": [
+          "a caravan and outriders",
+          "a house patrol",
+          "a duergar column",
+          "svirfneblin miners",
+          "kuo-toa toll-takers",
+          "goblin raiders",
+          "hook horrors",
+          "a drider",
+          "deep gnome smugglers",
+          "slavers moving stock",
+          "a lone fugitive",
+          "claim-jumpers",
+          "a quaggoth pack",
+          "a myconid circle",
+          "carrion crawlers",
+          "a rival house's scouts",
+          "a hunting party with rothé",
+          "a trapped or injured traveller",
+          "a pilgrim to something bad",
+          "a creature that should not be this close"
+        ]
+      },
+      "WILD": {
+        "type": [
+          [
+            1,
+            40,
+            "Combat"
+          ],
+          [
+            41,
+            55,
+            "Social"
+          ],
+          [
+            56,
+            70,
+            "Discovery"
+          ],
+          [
+            71,
+            85,
+            "Hazard"
+          ],
+          [
+            86,
+            95,
+            "Omen"
+          ],
+          [
+            96,
+            100,
+            "Front"
+          ]
+        ],
+        "who": [
+          "a purple worm's wake",
+          "a beholder kin",
+          "grell",
+          "a mind flayer and thralls",
+          "a drider pack",
+          "duergar war band",
+          "fungal zombies or spore servants",
+          "a deep dragon's hunters",
+          "cloakers",
+          "roper and piercers",
+          "a lost surface party",
+          "derro",
+          "a fomorian or cyclops exile",
+          "trolls",
+          "a demon slipped from the Abyss",
+          "an outcast drow cell",
+          "a myconid sovereign",
+          "a wandering merchant with too much stock",
+          "an aboleth's dreamers",
+          "something with a name"
+        ]
+      },
+      "DEEP": {
+        "type": [
+          [
+            1,
+            45,
+            "Combat"
+          ],
+          [
+            46,
+            55,
+            "Social"
+          ],
+          [
+            56,
+            70,
+            "Discovery"
+          ],
+          [
+            71,
+            88,
+            "Hazard"
+          ],
+          [
+            89,
+            97,
+            "Omen"
+          ],
+          [
+            98,
+            100,
+            "Front"
+          ]
+        ],
+        "who": [
+          "an aboleth",
+          "an elder brain's patrol",
+          "a beholder",
+          "a deep dragon",
+          "a demon cult",
+          "ancient dwarven constructs",
+          "a lich's servants",
+          "a purple worm",
+          "a nest of something",
+          "a drow house's lost expedition",
+          "a ghost of a dead city",
+          "kuo-toa archpriest and the faithful",
+          "a balhannoth",
+          "a neogi slaver",
+          "an exiled god's remnant",
+          "a sealed door, opening",
+          "gibbering mouthers",
+          "a deep crow flock",
+          "an intelligent ooze",
+          "something no one survives describing"
+        ]
+      }
+    },
+    "doing": [
+      "hunting something specific",
+      "fleeing something",
+      "arguing among themselves",
+      "resting, guard down",
+      "setting a trap or ambush",
+      "trading or bargaining",
+      "dragging a prisoner or prize",
+      "lost or stranded",
+      "performing a rite",
+      "searching for someone like her",
+      "cleaning up after violence",
+      "celebrating or drunk"
+    ],
+    "twist": [
+      "one of them knows a face, though not hers",
+      "they have something she wants",
+      "a third party is watching",
+      "they're weaker or stronger than they look",
+      "the terrain is about to change",
+      "they're being followed",
+      "one wants out and will deal",
+      "their goal is harmless to her but costly to someone else",
+      "they're bait",
+      "a Front is behind them",
+      "nothing: exactly what it looks like",
+      "they're already wounded, or already dead"
+    ]
   }
 }
