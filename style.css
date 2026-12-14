@@ -48,8 +48,7 @@
 .dme-area { width: 100%; font-family: inherit; font-size: 0.95em; line-height: 1.4; resize: vertical; }
 
 /* 0.11: rolls */
-.dme-quick.dme-pending { opacity: 1; color: var(--SmartThemeQuoteColor, #e8a33d); animation: dme-pulse 1.4s ease-in-out infinite; }
-@keyframes dme-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.25); } }
+.dme-quick.dme-pending { opacity: 1; color: var(--SmartThemeQuoteColor, #e8a33d); text-shadow: 0 0 6px var(--SmartThemeQuoteColor, #e8a33d); }
 .dme-req { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0; }
 .dme-rollbtn { padding: 10px 14px; font-size: 1.05em; }
 .dme-wrap h4 { margin: 0.7em 0 0.3em; }

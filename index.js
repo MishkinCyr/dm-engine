@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.11.0';
+const VERSION = '0.11.1';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -363,7 +363,7 @@ function buildNowText() {
             L.push(`${pc.name.toUpperCase()}'S ROLLS since your last reply (made by the engine and locked; these are the only valid rolls for ${pc.name}):`);
             for (const r of fresh) L.push(`- ${rollText(r)}`);
         }
-        if (S.pending.length) L.push(`WAITING FOR ${pc.name.toUpperCase()}'S ROLL (the player taps 🎲): ${S.pending.map(pendingText).join('; ')}. Resolve nothing these gate until the roll appears above.`);
+        if (S.pending.length) L.push(`ALREADY ASKED, WAITING FOR ${pc.name.toUpperCase()}'S ROLL (the player taps 🎲): ${S.pending.map(pendingText).join('; ')}. These are asked: never call dm_check for them again. Resolve nothing they gate; end your reply at the request.`);
         L.push(S.meta.allowTyped
             ? `PC ROLLS: engine rolls are preferred; this table also accepts a total the player types (treat it as unverified, and ask for the engine roll when it matters).`
             : `PC ROLLS: only engine rolls count. A number the player types is not a roll: call dm_check for that roll and stop.`);
@@ -629,6 +629,7 @@ const ROLL_LOG_KEEP = 500;
 const sgn = (n) => (Number(n) < 0 ? `−${Math.abs(n)}` : `+${Number(n) || 0}`);
 let publicRolls = [];   // lines for the next tool-round note, so the player sees the NPC dice
 let askSeq = 0;
+let lastCheckWasDup = false;
 
 function normRollSheet(r) {
     const o = { abil: {}, saves: {}, skills: {}, tools: {}, init: 0, passive: {}, attacks: [], sneak: '', critMin: 20, elvenAccuracy: false, luckyRes: 'Lucky', autoAdv: [], autoDis: [], againstMe: [], ...(r || {}) };
@@ -1498,19 +1499,25 @@ const TOOLS = [
         action: (a) => {
             needState();
             if (!S.rs) throw new Error('The PC has no roll sheet in the engine yet. Ask the player in one line to set it up (🎲 → ✏️ Roll sheet), and for now name the check and DC and take their typed total.');
-            const out = [];
+            const out = []; const dup = [];
             for (const r of Array.isArray(a.rolls) ? a.rolls : []) {
                 const kind = r.kind || 'check';
                 const t = rollTarget(kind, kind === 'initiative' ? 'init' : r.name || '');
+                const already = S.pending.find((x) => x.kind === kind && norm(x.name) === norm(kind === 'initiative' ? 'Initiative' : t.label));
+                if (already) { dup.push(pendingText(already)); continue; }
                 const p = { id: `${Date.now().toString(36)}-${(++askSeq).toString(36)}-${Math.random().toString(36).slice(2, 6)}`, kind, name: kind === 'initiative' ? 'Initiative' : t.label, adv: r.adv || 'none', adv_why: r.adv_why || '', dc: Number.isInteger(r.dc) ? r.dc : null, hidden_dc: !!r.hidden_dc, vs: r.vs || '', count: kind === 'attack' ? Math.max(1, Math.min(4, r.count || 1)) : 1, sneak: r.sneak, reason: r.reason || '' };
-                S.pending = S.pending.filter((x) => !(x.kind === p.kind && norm(x.name) === norm(p.name)));
                 S.pending.push(p);
                 out.push(pendingText(p));
             }
+            if (!out.length && dup.length) {
+                lastCheckWasDup = true;
+                return `Already asked for: ${dup.join('; ')}. Nothing new was asked. Do not call dm_check again for it. If you have already written your reply, you are done; otherwise write it now and end it at the request.`;
+            }
             if (!out.length) throw new Error('No rolls given.');
+            lastCheckWasDup = false;
             ledger(`Asked the player for: ${out.join('; ')}`);
             publicRolls.push(`asks for: ${out.join('; ')}`);
-            return `Waiting for the player's roll: ${out.join('; ')}. End your reply at the request; the result arrives with their next message.`;
+            return `Asked: ${out.join('; ')}${dup.length ? ` (already asked: ${dup.join('; ')})` : ''}. The player rolls it with 🎲 and the result arrives with their next message. Now write your reply and end it at the request. Don't call dm_check again this turn.`;
         },
     },
     {
@@ -1983,12 +1990,12 @@ async function showRolls() {
     h += `<label class="dme-field"><span>Add to damage (a maneuver die…)</span><input class="text_pole" data-o="dmgExtra" placeholder="e.g. 1d8"></label>`;
     h += `<label class="dme-field"><span>Sneak Attack dice spent on Cunning Strike</span><input class="text_pole dme-num" type="number" min="0" max="10" data-o="cs" value="0"></label>`;
     h += '</div>';
-    h += '<h4>Roll something unasked</h4><div class="dme-row">';
-    h += `<select class="text_pole" data-o="what">${rollTargetsForSelect().map(([g, opts]) => `<optgroup label="${esc(g)}">${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+    h += S.pending.length ? '<details class="dme-free"><summary>Roll something else (unasked)</summary><div class="dme-row">' : '<h4>Roll something unasked</h4><div class="dme-row">';
+    h += `<select class="text_pole" data-o="what"><option value="">— choose what to roll —</option>${rollTargetsForSelect().map(([g, opts]) => `<optgroup label="${esc(g)}">${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</optgroup>`).join('')}</select>`;
     h += '<select class="text_pole" data-o="adv"><option value="none">straight</option><option value="advantage">advantage (you claim it)</option><option value="disadvantage">disadvantage</option></select>';
     h += '<input class="text_pole dme-num" type="number" min="1" max="4" value="1" data-o="count" title="Attacks">';
     h += '<label class="dme-field dme-check"><input type="checkbox" data-o="sneak"><span>Ally next to the target (Sneak Attack)</span></label>';
-    h += '<div class="menu_button" data-free>🎲 Roll</div></div>';
+    h += `<div class="menu_button" data-free>🎲 Roll</div></div>${S.pending.length ? '</details>' : ''}`;
     const recent = [...S.rolls].reverse().slice(0, 6);
     if (recent.length) h += `<h4>Recent rolls</h4><ul>${recent.map((r) => `<li>${r.fresh ? '<b>new</b> ' : ''}${esc(rollText(r, true))}</li>`).join('')}</ul>`;
     h += `<label class="dme-field dme-check"><input type="checkbox" data-o="allowTyped" ${S.meta.allowTyped ? 'checked' : ''}><span>Let the DM accept totals I type (from another roller). Off = only engine rolls count.</span></label>`;
@@ -2006,6 +2013,7 @@ async function showRolls() {
             root.addEventListener('click', (e) => {
                 const b = e.target.closest('[data-pid],[data-free]');
                 if (!b) return;
+                if (b.hasAttribute('data-free') && !pp.dlg.querySelector('[data-o="what"]')?.value) { toast('Choose what to roll first.', 'warning'); return; }
                 action = { pid: b.getAttribute('data-pid'), free: b.hasAttribute('data-free'), o: readOpts(pp.dlg) };
                 pp.complete(4001);
             });
@@ -3072,6 +3080,38 @@ function fixTurnOrder(msgs) {
     const [block] = msgs.splice(tp, 1);
     msgs.splice(first, 0, block);
 }
+
+/**
+ * SillyTavern runs this before every generation, tool-round follow-ups included (manifest: generate_interceptor).
+ * 1. The DM sometimes writes its reply and, in the same message, asks for a roll it already asked for. SillyTavern then
+ *    generates the reply a second time. If the reply is already written and that round only asked for rolls, stop.
+ * 2. A safety stop: no turn needs more than 8 tool rounds.
+ */
+const MAX_TOOL_ROUNDS = 8;
+globalThis.dmeGenerateInterceptor = async function (_chat, _size, abort, type) {
+    try {
+        if (!S || (type && type !== 'normal')) return;
+        const chat = ctx().chat || [];
+        let lu = chat.length - 1;
+        while (lu >= 0 && !chat[lu]?.is_user) lu--;
+        const since = chat.slice(lu + 1);
+        const last = chat[chat.length - 1];
+        const inv = last?.extra?.tool_invocations;
+        if (!Array.isArray(inv) || !inv.length) return;
+        const rounds = since.filter((m) => Array.isArray(m?.extra?.tool_invocations)).length;
+        if (rounds >= MAX_TOOL_ROUNDS) {
+            abort(true);
+            toast(`Stopped: the DM made ${rounds} tool rounds in one turn. Send your next message (or swipe) to continue.`, 'warning');
+            return;
+        }
+        const onlyAsks = inv.every((t) => t.name === 'dm_check');
+        const narrated = since.slice(0, -1).some((m) => !m.is_user && !m.is_system && !Array.isArray(m?.extra?.tool_invocations) && String(m.mes || '').trim().length > 40);
+        if (onlyAsks && narrated) {
+            abort(true);
+            console.log('[DM Engine] reply already written; stopped a repeat after a roll request');
+        }
+    } catch (e) { console.error('[DM Engine] interceptor failed', e); }
+};
 
 /** DeepSeek: give the model its own thinking back between tool calls in the same turn, so it continues instead of starting over. */
 function onPromptReady(data) {
