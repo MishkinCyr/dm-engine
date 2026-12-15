@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.11.1';
+const VERSION = '0.12.0';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -362,12 +362,21 @@ function buildNowText() {
         if (fresh.length) {
             L.push(`${pc.name.toUpperCase()}'S ROLLS since your last reply (made by the engine and locked; these are the only valid rolls for ${pc.name}):`);
             for (const r of fresh) L.push(`- ${rollText(r)}`);
+            if (fresh.some((r) => !r.asked)) L.push('UNASKED ROLLS: the player rolled these without a request. Set each DC from the world first, as you would have before seeing the total, and say it; if the attempt was not possible or needs a different skill, say so and the roll doesn\'t count. Extra dice must be named and legal (Guidance: an action to cast, concentration up to 1 minute, one chosen skill; an unnamed or illegal die doesn\'t count).');
+            for (const r of fresh) {
+                if (r.kind !== 'save' || r.dc === null) continue;
+                const scar = S.mind?.scars?.find((x) => norm(r.reason || '').includes(norm(x.name)));
+                if (scar && r.results.some((x) => x.total < r.dc)) L.push(SCAR_FAIL_NOTE(scar.name));
+            }
         }
         if (S.pending.length) L.push(`ALREADY ASKED, WAITING FOR ${pc.name.toUpperCase()}'S ROLL (the player taps 🎲): ${S.pending.map(pendingText).join('; ')}. These are asked: never call dm_check for them again. Resolve nothing they gate; end your reply at the request.`);
         L.push(S.meta.allowTyped
             ? `PC ROLLS: engine rolls are preferred; this table also accepts a total the player types (treat it as unverified, and ask for the engine roll when it matters).`
             : `PC ROLLS: only engine rolls count. A number the player types is not a roll: call dm_check for that roll and stop.`);
     }
+    if (S.meta.watchTurn === undefined) S.meta.watchTurn = userTurns();
+    const sinceWatch = userTurns() - S.meta.watchTurn;
+    if (sinceWatch >= 5) L.push(`TIME: ${sinceWatch} player turns since the watch last changed (still Day ${S.scene.day}, Watch ${S.scene.watch}). Count the hours this has taken (TRAVEL & TIME). If four have passed, advance it now with dm_scene watch, then run the encounter check it asks for.`);
     if (S.meta.enginePool !== false) {
         const pool = dicePool();
         if (pool) L.push(`DM DICE POOL for this turn (for NPCs and tables when not using dm_roll; each type left to right; out of a type, use its average): ${Object.entries(pool.dice).map(([k, v]) => `${k}: ${v.join(' ')}`).join(' | ')}`);
@@ -629,7 +638,8 @@ const ROLL_LOG_KEEP = 500;
 const sgn = (n) => (Number(n) < 0 ? `−${Math.abs(n)}` : `+${Number(n) || 0}`);
 let publicRolls = [];   // lines for the next tool-round note, so the player sees the NPC dice
 let askSeq = 0;
-let lastCheckWasDup = false;
+const userTurns = () => (ctx().chat || []).filter((m) => m?.is_user).length;
+const SCAR_FAIL_NOTE = (name) => `SCAR SAVE FAILED: ${name}. Its response takes the wheel now: open this reply by narrating the PC doing it, as an action (the one time you write her actions), marked [${name}: failed save]. Don't soften it or leave it as a mood; the player has asked for this.`;
 
 function normRollSheet(r) {
     const o = { abil: {}, saves: {}, skills: {}, tools: {}, init: 0, passive: {}, attacks: [], sneak: '', critMin: 20, elvenAccuracy: false, luckyRes: 'Lucky', autoAdv: [], autoDis: [], againstMe: [], ...(r || {}) };
@@ -705,6 +715,15 @@ function rollDice(f) {
     return { total, dice, flat: p.flat, text };
 }
 
+/** Extra dice the player adds, with what they are: "Guidance 1d4" → label Guidance. Unnamed dice are flagged for the DM. */
+function rollNamed(f) {
+    const m = String(f).trim().match(/^(.*?)([+-]?\s*\d*d\d+.*)$/i);
+    if (!m) throw new Error(`Can't read "${f}". Write what it is and the dice, like "Guidance 1d4".`);
+    const label = m[1].replace(/[:(\[]+$/, '').trim();
+    const r = rollDice(m[2].replace(/[)\]]+$/, ''));
+    return { ...r, label: label || '(unnamed extra die: ask what it is)' };
+}
+
 /** Advantage and disadvantage from the sheet, the PC's state, the request and Lucky. Any of each cancel out. */
 function advFor(t, req, lucky) {
     const A = []; const D = [];
@@ -719,8 +738,9 @@ function advFor(t, req, lucky) {
     if (has('frightened') && (t.kind === 'attack' || t.kind === 'check')) D.push('Frightened (if the source is in sight)');
     if (t.kind === 'save' && t.ability === 'WIS' && S.mind.scars.length && S.mind.strain >= 3) D.push(`frayed (Strain ${S.mind.strain})`);
     const by = req.id ? 'the DM' : 'the player';
-    if (req.adv === 'advantage') A.push(req.adv_why ? `${req.adv_why} (${by})` : `called by ${by}`);
-    if (req.adv === 'disadvantage') D.push(req.adv_why ? `${req.adv_why} (${by})` : `called by ${by}`);
+    const known = (list) => !!req.adv_why && list.some((x) => { const a = norm(x).slice(0, 8); const b = norm(req.adv_why).slice(0, 8); return a && b && (norm(req.adv_why).includes(a) || norm(x).includes(b)); });
+    if (req.adv === 'advantage' && !known(A)) A.push(req.adv_why ? `${req.adv_why} (${by})` : `called by ${by}`);
+    if (req.adv === 'disadvantage' && !known(D)) D.push(req.adv_why ? `${req.adv_why} (${by})` : `called by ${by}`);
     if (lucky) A.push('Lucky');
     return { net: A.length && D.length ? 'none' : A.length ? 'adv' : D.length ? 'dis' : 'none', A, D };
 }
@@ -728,7 +748,7 @@ function advFor(t, req, lucky) {
 function rollDamage(at, req, opts, net) {
     if (!at?.dmg) return null;
     const base = rollDice(at.dmg);
-    const ex = opts.dmgExtra ? rollDice(opts.dmgExtra) : null;
+    const ex = opts.dmgExtra ? rollNamed(opts.dmgExtra) : null;
     // Sneak Attack: advantage, or an ally next to the target (the DM's sneak:true, or the player's box when unasked); never with disadvantage.
     const qualifies = at.sneak && S.rs.sneak && net !== 'dis' && (net === 'adv' || req.sneak === true || (!req.id && opts.sneak));
     let sn = null;
@@ -741,7 +761,7 @@ function rollDamage(at, req, opts, net) {
     }
     const core = base.total + (ex ? ex.total : 0);
     return {
-        text: `${base.text}${ex ? ` + ${ex.text}` : ''}${sn ? ` + Sneak ${sn.text}` : ''}${qualifies && cs ? ` (${cs} Sneak die spent on Cunning Strike)` : ''}`,
+        text: `${base.text}${ex ? ` + ${ex.label} ${ex.text}` : ''}${sn ? ` + Sneak ${sn.text}` : ''}${qualifies && cs ? ` (${cs} Sneak die spent on Cunning Strike)` : ''}`,
         normal: core + (sn ? sn.total : 0), crit: core * 2 + (sn ? sn.total : 0), type: at.type, sneak: !!sn, sneakNote: at.sneak && S.rs.sneak && !qualifies ? (net === 'dis' ? 'no Sneak Attack (disadvantage)' : 'no Sneak Attack (no advantage or adjacent ally)') : '',
     };
 }
@@ -787,8 +807,8 @@ function performRoll(req, opts = {}) {
     for (let i = 0; i < count; i++) {
         const dice = Array.from({ length: av.net === 'none' ? 1 : ea ? 3 : 2 }, () => d(20));
         const kept = av.net === 'adv' ? Math.max(...dice) : av.net === 'dis' ? Math.min(...dice) : dice[0];
-        const ex = opts.extra ? rollDice(opts.extra) : null;
-        const r = { dice, kept, total: kept + t.mod - exh + (ex ? ex.total : 0), extra: ex ? `${ex.text} = ${sgn(ex.total)}` : '' };
+        const ex = opts.extra ? rollNamed(opts.extra) : null;
+        const r = { dice, kept, total: kept + t.mod - exh + (ex ? ex.total : 0), extra: ex ? `${ex.label} ${ex.text} = ${sgn(ex.total)}` : '' };
         if (t.kind === 'attack') { r.crit = kept >= (S.rs.critMin || 20); r.fumble = kept === 1; r.dmg = rollDamage(t.attack, req, opts, av.net); }
         results.push(r);
     }
@@ -1054,6 +1074,7 @@ const TOOLS = [
             needState();
             const out = [];
             const prevLoc = S.scene.location;
+            const prevWatch = S.scene.watch;
             let dayLines = [];
             if (Number.isInteger(a.day) && a.day > S.scene.day) {
                 const target = Math.min(a.day, S.scene.day + 7);
@@ -1068,7 +1089,14 @@ const TOOLS = [
             ledger(`Scene: ${out.join(', ')}`);
             if (S.scene.location !== prevLoc || dayLines.length) refreshWorld();
             const sc = S.scene;
-            return `Scene now: Day ${sc.day}, Watch ${sc.watch}/6, ${sc.location} (Danger ${sc.danger}), ${sc.mode}, Chaos ${sc.chaos}, Tension ${sc.tension}.${dayLines.length ? '\nTHE ENGINE ROLLED THE NEW DAY:\n' + dayLines.join('\n') : ''}`;
+            let due = '';
+            const watchMoved = dayLines.length || (Number.isInteger(a.watch) && a.watch !== prevWatch);
+            if (watchMoved) {
+                S.meta.watchTurn = userTurns();
+                const spent = dayLines.length ? 1 : Math.max(1, ((a.watch - prevWatch) + 6) % 6 || 1);
+                if (!/\b(nest|sump|home)\b/i.test(prevLoc || '')) due = `\nENCOUNTER CHECK DUE: ${spent} watch${spent > 1 ? 'es' : ''} spent out. Call dm_encounter check (watches: ${spent}) now, unless that time was spent at home.`;
+            }
+            return `Scene now: Day ${sc.day}, Watch ${sc.watch}/6, ${sc.location} (Danger ${sc.danger}), ${sc.mode}, Chaos ${sc.chaos}, Tension ${sc.tension}.${dayLines.length ? '\nTHE ENGINE ROLLED THE NEW DAY:\n' + dayLines.join('\n') : ''}${due}`;
         },
     },
     {
@@ -1503,18 +1531,17 @@ const TOOLS = [
             for (const r of Array.isArray(a.rolls) ? a.rolls : []) {
                 const kind = r.kind || 'check';
                 const t = rollTarget(kind, kind === 'initiative' ? 'init' : r.name || '');
-                const already = S.pending.find((x) => x.kind === kind && norm(x.name) === norm(kind === 'initiative' ? 'Initiative' : t.label));
+                const already = S.pending.find((x) => !x.thisCall && x.kind === kind && norm(x.name) === norm(kind === 'initiative' ? 'Initiative' : t.label) && (x.dc ?? null) === (Number.isInteger(r.dc) ? r.dc : null));
                 if (already) { dup.push(pendingText(already)); continue; }
                 const p = { id: `${Date.now().toString(36)}-${(++askSeq).toString(36)}-${Math.random().toString(36).slice(2, 6)}`, kind, name: kind === 'initiative' ? 'Initiative' : t.label, adv: r.adv || 'none', adv_why: r.adv_why || '', dc: Number.isInteger(r.dc) ? r.dc : null, hidden_dc: !!r.hidden_dc, vs: r.vs || '', count: kind === 'attack' ? Math.max(1, Math.min(4, r.count || 1)) : 1, sneak: r.sneak, reason: r.reason || '' };
-                S.pending.push(p);
+                S.pending.push({ ...p, thisCall: true });
                 out.push(pendingText(p));
             }
+            for (const x of S.pending) delete x.thisCall;
             if (!out.length && dup.length) {
-                lastCheckWasDup = true;
                 return `Already asked for: ${dup.join('; ')}. Nothing new was asked. Do not call dm_check again for it. If you have already written your reply, you are done; otherwise write it now and end it at the request.`;
             }
             if (!out.length) throw new Error('No rolls given.');
-            lastCheckWasDup = false;
             ledger(`Asked the player for: ${out.join('; ')}`);
             publicRolls.push(`asks for: ${out.join('; ')}`);
             return `Asked: ${out.join('; ')}${dup.length ? ` (already asked: ${dup.join('; ')})` : ''}. The player rolls it with 🎲 and the result arrives with their next message. Now write your reply and end it at the request. Don't call dm_check again this turn.`;
@@ -1983,11 +2010,14 @@ async function showRolls() {
             h += `<div class="dme-req"><div class="menu_button dme-rollbtn" data-pid="${esc(p.id)}">🎲 ${esc(pendingText(p))}</div>${t ? `<span class="dme-muted">${sgn(t.mod)}${p.reason ? ' · ' + esc(p.reason) : ''}</span>` : ''}</div>`;
         }
     } else h += '<p class="dme-muted">The DM hasn\'t asked for a roll. You can still roll something below; the DM sees it marked as yours.</p>';
+    const draft = String(document.getElementById('send_textarea')?.value || '');
+    h += `<label class="dme-field"><span>What she does or says (sent to the DM with the roll; optional)</span><textarea class="text_pole" rows="2" data-o="msg" placeholder="e.g. She slips past the boy and heads for the stair.">${esc(draft)}</textarea></label>`;
+    h += `<label class="dme-field dme-check"><input type="checkbox" data-o="autosend" ${autoSendOn() ? 'checked' : ''}><span>Send to the DM after rolling (no need to type "roll is in")</span></label>`;
     h += '<h4>Options</h4><div class="dme-row">';
     h += `<label class="dme-field dme-check"><input type="checkbox" data-o="lucky" ${luck ? '' : 'disabled'}><span>Spend a Luck Point: advantage (${luck} left)</span></label>`;
-    h += `<label class="dme-field"><span>Add to the roll (Guidance 1d4, a maneuver die…)</span><input class="text_pole" data-o="extra" placeholder="e.g. 1d4"></label>`;
+    h += `<label class="dme-field"><span>Add to the roll (Guidance 1d4, a maneuver die…)</span><input class="text_pole" data-o="extra" placeholder="name it: Guidance 1d4"></label>`;
     h += '</div><div class="dme-row">';
-    h += `<label class="dme-field"><span>Add to damage (a maneuver die…)</span><input class="text_pole" data-o="dmgExtra" placeholder="e.g. 1d8"></label>`;
+    h += `<label class="dme-field"><span>Add to damage (a maneuver die…)</span><input class="text_pole" data-o="dmgExtra" placeholder="name it: Precision 1d8"></label>`;
     h += `<label class="dme-field"><span>Sneak Attack dice spent on Cunning Strike</span><input class="text_pole dme-num" type="number" min="0" max="10" data-o="cs" value="0"></label>`;
     h += '</div>';
     h += S.pending.length ? '<details class="dme-free"><summary>Roll something else (unasked)</summary><div class="dme-row">' : '<h4>Roll something unasked</h4><div class="dme-row">';
@@ -2004,7 +2034,7 @@ async function showRolls() {
     let typedChanged = false;
     const readOpts = (dlg) => {
         const v = (k) => dlg.querySelector(`[data-o="${k}"]`);
-        return { lucky: !!v('lucky')?.checked, extra: v('extra')?.value.trim(), dmgExtra: v('dmgExtra')?.value.trim(), cs: Number(v('cs')?.value) || 0, sneak: !!v('sneak')?.checked, what: v('what')?.value, adv: v('adv')?.value, count: Number(v('count')?.value) || 1, allowTyped: !!v('allowTyped')?.checked };
+        return { lucky: !!v('lucky')?.checked, extra: v('extra')?.value.trim(), dmgExtra: v('dmgExtra')?.value.trim(), cs: Number(v('cs')?.value) || 0, sneak: !!v('sneak')?.checked, what: v('what')?.value, adv: v('adv')?.value, count: Number(v('count')?.value) || 1, allowTyped: !!v('allowTyped')?.checked, msg: v('msg')?.value ?? '', autosend: !!v('autosend')?.checked };
     };
     const r = await c.callGenericPopup(`<div class="dme-wrap dme-form">${h}</div>`, c.POPUP_TYPE.TEXT, '', {
         wide: true, large: true, allowVerticalScrolling: true, leftAlign: true, okButton: 'Close', customButtons: [{ text: '✏️ Roll sheet', result: 1001 }],
@@ -2018,7 +2048,7 @@ async function showRolls() {
                 pp.complete(4001);
             });
         },
-        onClosing: (pp) => { const o = readOpts(pp.dlg); if (o.allowTyped !== !!S.meta.allowTyped) { S.meta.allowTyped = o.allowTyped; typedChanged = true; } return true; },
+        onClosing: (pp) => { const o = readOpts(pp.dlg); setAutoSend(o.autosend); if (o.allowTyped !== !!S.meta.allowTyped) { S.meta.allowTyped = o.allowTyped; typedChanged = true; } return true; },
     });
     if (r === 1001) return editRollSheet();
     if (typedChanged) { ledger(`Typed totals ${S.meta.allowTyped ? 'allowed' : 'not allowed'}`); await postNote(`⚙️ Typed totals are ${S.meta.allowTyped ? 'now accepted as unverified' : 'no longer accepted: only engine rolls count'}.`); }
@@ -2037,7 +2067,27 @@ async function showRolls() {
             return;
         }
         await postNote(`🎲 ${esc(rollText(rec, true))}`);
+        // More rolls asked for: go straight to the next one, carrying the message along.
+        if (S.pending.length) { setSendDraft(action.o.msg); return showRolls(); }
+        if (action.o.autosend) await sendToDm(action.o.msg);
+        else setSendDraft(action.o.msg);
     } catch (e) { toast(e.message, 'error'); }
+}
+
+const autoSendOn = () => { try { return localStorage.getItem('dme_autosend') !== '0'; } catch { return true; } };
+const setAutoSend = (on) => { try { localStorage.setItem('dme_autosend', on ? '1' : '0'); } catch { /* storage off */ } };
+function setSendDraft(text) {
+    const ta = document.getElementById('send_textarea');
+    if (ta && text !== undefined) { ta.value = text; ta.dispatchEvent(new Event('input', { bubbles: true })); }
+}
+/** Send the player's message (or a bare 🎲) through SillyTavern's own send button, so the DM answers the roll. */
+async function sendToDm(text) {
+    const ta = document.getElementById('send_textarea');
+    const btn = document.getElementById('send_but');
+    if (!ta || !btn) return;
+    setSendDraft(String(text || '').trim() || '🎲');
+    await new Promise((r) => setTimeout(r, 50));
+    btn.click();
 }
 
 async function editRollSheet(draftIn = null) {
@@ -3140,6 +3190,52 @@ function onPromptReady(data) {
     } catch (e) { console.error('[DM Engine] prompt-ready hook failed', e); }
 }
 
+
+/**
+ * The DM sometimes asks for a roll in prose ("[Stealth DC 15 to cross the courtyard. Tap 🎲 ...]") instead of calling dm_check.
+ * Turn those into real requests, so the 🎲 lights up and the DC is fixed before the roll. Result brackets ("[Stealth 25 vs DC 15 — success]") are skipped.
+ */
+function proseAsks(text) {
+    if (!S?.rs) return [];
+    const names = [...new Set([...Object.keys(SKILL_ABIL), ...Object.keys(S.rs.skills), ...Object.keys(S.rs.tools), "Thieves' tools", "Thieves' Tools", "Tinker's tools"])];
+    const saveRe = '(?:STR|DEX|CON|INT|WIS|CHA|Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma)\\s+sav(?:e|ing throw)';
+    const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/'/g, "['’]");
+    const nameRe = new RegExp(`(${saveRe}|${names.sort((a, b) => b.length - a.length).map(esc).join('|')})|\\bDC\\s*(\\d{1,2})|\\bvs\\.?\\s+([^\\]—;.]{3,60})`, 'gi');
+    const out = [];
+    for (const m of String(text).matchAll(/\[([^\]]{4,400})\]/g)) {
+        const seg = m[1];
+        if (/\b\d{1,2}\s*(?:vs\.?|versus)\b/i.test(seg) || /—\s*(success|failure|exceptional|costly)/i.test(seg)) continue;
+        let cur = null;
+        for (const t of seg.matchAll(nameRe)) {
+            if (t[1]) { cur = t[1]; continue; }
+            if (!cur) continue;
+            const isSave = new RegExp(`^${saveRe}$`, 'i').test(cur);
+            const kind = isSave ? 'save' : 'check';
+            const name = isSave ? cur.split(/\s+/)[0] : cur;
+            const vsDc = t[3] && t[3].match(/^DC\s*(\d{1,2})/i);
+            if (t[2] || vsDc) out.push({ kind, name, dc: Number(t[2] || vsDc[1]) });
+            else if (t[3] && !/\bDC\b/i.test(t[3])) out.push({ kind, name, vs: t[3].trim() });
+        }
+    }
+    const seen = new Set();
+    return out.filter((x) => { const k = `${x.kind}|${norm(x.name)}|${x.dc ?? x.vs}`; if (seen.has(k)) return false; seen.add(k); return true; });
+}
+
+function adoptProseAsks(mes) {
+    const asks = proseAsks(mes);
+    const made = [];
+    for (const a of asks) {
+        let t;
+        try { t = rollTarget(a.kind, a.name); } catch { continue; }
+        if (S.pending.some((x) => x.kind === a.kind && norm(x.name) === norm(t.label) && (x.dc ?? null) === (a.dc ?? null))) continue;
+        const p = { id: `${Date.now().toString(36)}-${(++askSeq).toString(36)}-${Math.random().toString(36).slice(2, 6)}`, kind: a.kind, name: t.label, adv: 'none', adv_why: '', dc: a.dc ?? null, hidden_dc: false, vs: a.vs || '', count: 1, reason: 'asked in the DM\'s reply' };
+        S.pending.push(p);
+        made.push(pendingText(p));
+    }
+    if (made.length) ledger(`Roll asked in the reply (not with dm_check), now a request: ${made.join('; ')}`);
+    return made.length;
+}
+
 async function onMessageReceived() {
     const chat = ctx().chat;
     let changed = false;
@@ -3148,9 +3244,9 @@ async function onMessageReceived() {
         if (chat[i]?.extra?.dme_reasoning) { delete chat[i].extra.dme_reasoning; changed = true; }
     }
     const last = chat[chat.length - 1];
-    if (S && last && !last.is_user && !last.is_system && String(last.mes || '').trim() && S.rolls.some((r) => r.fresh)) {
-        for (const r of S.rolls) r.fresh = false;
-        dirty = true;
+    if (S && last && !last.is_user && !last.is_system && String(last.mes || '').trim()) {
+        if (S.rolls.some((r) => r.fresh)) { for (const r of S.rolls) r.fresh = false; dirty = true; }
+        if (S.rs && adoptProseAsks(last.mes)) dirty = true;
     }
     if (dirty && S) { stampMessage(last); changed = true; }
     if (changed) await ctx().saveChat();
@@ -3163,7 +3259,7 @@ function onGenerationEnded() {
 }
 
 // exposed for testing and power users
-globalThis.DMEngine = { get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle };
+globalThis.DMEngine = { get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle };
 
 jQuery(async () => {
     const c = ctx();
