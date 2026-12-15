@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.12.0';
+const VERSION = '0.12.1';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -361,7 +361,7 @@ function buildNowText() {
         const fresh = S.rolls.filter((r) => r.fresh);
         if (fresh.length) {
             L.push(`${pc.name.toUpperCase()}'S ROLLS since your last reply (made by the engine and locked; these are the only valid rolls for ${pc.name}):`);
-            for (const r of fresh) L.push(`- ${rollText(r)}`);
+            for (const r of fresh) { L.push(`- ${rollText(r)}`); const sw = swingText(r); if (sw) L.push(`  ${sw}`); }
             if (fresh.some((r) => !r.asked)) L.push('UNASKED ROLLS: the player rolled these without a request. Set each DC from the world first, as you would have before seeing the total, and say it; if the attempt was not possible or needs a different skill, say so and the roll doesn\'t count. Extra dice must be named and legal (Guidance: an action to cast, concentration up to 1 minute, one chosen skill; an unnamed or illegal die doesn\'t count).');
             for (const r of fresh) {
                 if (r.kind !== 'save' || r.dc === null) continue;
@@ -638,6 +638,14 @@ const ROLL_LOG_KEEP = 500;
 const sgn = (n) => (Number(n) < 0 ? `−${Math.abs(n)}` : `+${Number(n) || 0}`);
 let publicRolls = [];   // lines for the next tool-round note, so the player sees the NPC dice
 let askSeq = 0;
+/** Chances (in %) that a check brings a complication or a windfall, apart from its result. */
+const SWING = { wrong: 15, luck: 10 };
+function swingText(r) {
+    if (!r.swing?.kind) return '';
+    return r.swing.kind === 'wrong'
+        ? `SWING (hidden d100 ${r.swing.roll}): SOMETHING GOES WRONG around this ${r.label} check, whatever its result. Pick what fits the place and the people (someone wakes or walks in, a thing breaks or is missing, a witness, a cost, a delay, the take is less than it looked). It can sit on a success. Never say it was rolled.`
+        : `SWING (hidden d100 ${r.swing.roll}): SOMETHING GOES ${String(S.pc?.name || "the PC").toUpperCase()}'S WAY around this ${r.label} check, whatever its result. Pick what fits (a guard distracted, an extra find, an open window, a useful overheard word, a lucky break). It can soften a failure. Never say it was rolled.`;
+}
 const userTurns = () => (ctx().chat || []).filter((m) => m?.is_user).length;
 const SCAR_FAIL_NOTE = (name) => `SCAR SAVE FAILED: ${name}. Its response takes the wheel now: open this reply by narrating the PC doing it, as an action (the one time you write her actions), marked [${name}: failed save]. Don't soften it or leave it as a mood; the player has asked for this.`;
 
@@ -818,6 +826,11 @@ function performRoll(req, opts = {}) {
         dc: Number.isFinite(Number(req.dc)) && req.dc !== null && req.dc !== '' ? Number(req.dc) : null, hiddenDc: !!req.hidden_dc, vs: req.vs || '', reason: req.reason || '',
         asked: !!req.id, at: new Date().toISOString(), day: S.scene.day, results,
     };
+    // The swing: a hidden d100 on every check. Something goes wrong, or goes her way, whatever the check's result. Locked with the roll.
+    if (t.kind === 'check') {
+        const sw = d(100);
+        rec.swing = { roll: sw, kind: sw <= SWING.wrong ? 'wrong' : sw > 100 - SWING.luck ? 'luck' : '' };
+    }
     log[key] = rec;
     pruneRollLog();
     acceptRoll(rec);

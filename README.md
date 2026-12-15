@@ -22,6 +22,7 @@ Game state, DM tools, paper-sheet popups, and a world that moves on its own, for
 - **NPC dice (0.11):** `dm_roll` rolls NPC checks, saves, attacks and initiative from bonuses on record (`dm_person` build). A bonus is recorded once and never drifts; the dice show in the tool note (secret ones only under 🔒 Truths). The DM's other dice come from a pool the engine makes once per player message and keeps.
 - **Encounters (0.11):** `dm_encounter` rolls encounter checks per watch and whole encounters (type, who, threat, composition, Edge, doing, twist, stat rows) from the campaign's tables. `dm_combat start` needs a built encounter or foes with builds, fills each foe's row from its CR, and rolls their initiative.
 - **Rolls, part 2 (0.12):** the roll window has a box for what your character does; after the last asked roll it sends that to the DM for you (tick box, remembered; untick to type yourself). Rolls the DM asks for in plain text ("[Stealth DC 15 …]") become real requests. Extra dice must be named ("Guidance 1d4"). The DM is told when a Scar save fails, when time hasn't moved for 5 turns, and when a watch out of doors needs an encounter check.
+- **The swing (0.12.1):** every check you roll also gets a hidden d100. On 1-15 something goes wrong around it, on 91-100 something goes your way, whatever the check's result. Only the DM sees it, and it is locked with the roll.
 
 ## Install
 Extensions → Install extension → `https://github.com/MishkinCyr/dm-engine` → Install.
