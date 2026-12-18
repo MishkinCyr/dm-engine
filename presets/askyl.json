@@ -80,10 +80,10 @@
   },
   "items": [
     {
-      "name": "Silver collar",
+      "name": "Silver amulet",
       "qty": 1,
       "where": "worn",
-      "note": "the cabal's specimen collar; unlatches now. Nondetection: while she wears it, divination can't find her (Amulet of Nondetection)."
+      "note": "the cabal's specimen tag on a short chain; it opens now. Nondetection: while she wears it, divination can't find her (Amulet of Nondetection)."
     },
     {
       "name": "Borrowed clothes",
@@ -337,7 +337,7 @@
       "Blue mantle"
     ],
     "playerKnows": {
-      "intro": "She is out. For the first time in eighty years there is no cage around her, and she doesn't know the year. Her pack is dead; the silver collar is still at her throat. She knows who got her out, how it went, and where her blades are.",
+      "intro": "She is out. For the first time in eighty years there is no cage around her, and she doesn't know the year. Her pack is dead; the cabal's silver amulet is still around her neck. She knows who got her out, how it went, and where her blades are.",
       "truths": [
         "Rescue: who got her out",
         "Rescue: how it went",
@@ -626,7 +626,7 @@
         "key": "Cabal: who they were",
         "die": 6,
         "rows": {
-          "1": "FOUR. Leader: Vessaly Crane, a transmuter, patient, always gloved, called the wolves 'the material'. Halvard Brisk, a necromancer who kept the records. Ossian Tell, an abjurer who made the collars. Pim Dacre, an apprentice then, who did the holding down.",
+          "1": "FOUR. Leader: Vessaly Crane, a transmuter, patient, always gloved, called the wolves 'the material'. Halvard Brisk, a necromancer who kept the records. Ossian Tell, an abjurer who made the amulets. Pim Dacre, an apprentice then, who did the holding down.",
           "2": "FIVE. Leader: Corvin Ashdown, a transmuter who talked to the wolves like pets. Mara Lisk, an enchanter who tested their minds. Teodric Hale, an evoker who tested what they'd survive. Ulla Penn, who kept the notes. Jory Marsh, a young apprentice who cried the first year and stopped crying after.",
           "3": "THREE. Leader: Auberon Sallis, a necromancer obsessed with the boundary between shapes. His sister Ilse Sallis, a transmuter. Gaius Morrow, an abjurer and the cabal's money, who never touched a wolf and watched every session.",
           "4": "SIX, but only two did the work. Leader: Thessaly Vane, a transmuter with a soft voice. Brann Kettle, her surgeon. Four others paid for results and visited: Dorien Akers, Lucan Petty, Merrit Fane and a masked woman the others called 'the Patron'.",
@@ -641,7 +641,7 @@
           "1": "A LIVING WARD: a creature that eats spells, bred or made, to guard the Brotherhood's return. The Accident is exactly what they wanted, and they never managed it twice.",
           "2": "THE SHAPE: the secret of a body that changes form without losing its mind or its magic, for themselves. Lycanthropy without the curse, polymorph without the end.",
           "3": "LONG LIFE: lythari live long and heal well; the cabal drained them to slow their own ageing. Some of them are older than they look, because of her pack.",
-          "4": "THE TOWER: the Host Tower's magical rebuilding in 1486 drew on something; part of it was drawn from the pack, through the collars. The Tower stands partly on their deaths.",
+          "4": "THE TOWER: the Host Tower's magical rebuilding in 1486 drew on something; part of it was drawn from the pack, through the amulets. The Tower stands partly on their deaths.",
           "5": "A WEAPON TO SELL: shapechanging soldiers immune to divination, sold to the highest bidder. Buyers came to look; some of them are still customers.",
           "6": "NOTHING THEY'D ADMIT: curiosity and cruelty. Their notes are full of numbers and nothing else. That is worse, and harder to prove."
         }
