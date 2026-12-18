@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.14.1';
+const VERSION = '0.14.2';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -343,7 +343,7 @@ function buildNowText() {
     const L = [];
     const sc = S.scene;
     L.push('[CURRENT STATE — live values from the DM Engine. They are true; do not contradict them. When something changes, call the matching dm_ tool.]');
-    L.push(`Day ${sc.day}, Watch ${sc.watch}/6 | ${sc.location || 'location unset'} (Danger ${sc.danger}) | Mode: ${sc.mode} | Chaos ${sc.chaos} | Tension ${sc.tension}`);
+    L.push(`Day ${sc.day}, Watch ${sc.watch}/6 | ${sc.location || 'location unset'} (Danger ${sc.danger}) | Mode: ${sc.mode} | Chaos ${sc.chaos} | Tension ${sc.tension}${sc.moment && sc.moment !== 'none' ? ` | Moment: ${sc.moment} (set dm_scene moment "none" when it ends)` : ''}`);
     L.push(`Weapons drawn: ${sc.weapons || 'none'} | Renown ${sc.renown || 0} | Standing here ${sc.standing || 0}`);
     if (sc.mode === 'Wilderness' && sc.travel) L.push(`Travel: ${sc.travel}`);
     if (sc.encounter) L.push(`Encounter (built, not started): ${sc.encounter}`);
@@ -1109,6 +1109,7 @@ const TOOLS = [
             day: { type: 'integer' }, watch: { type: 'integer' }, location: { type: 'string' }, danger: { type: 'integer' },
             mode: { type: 'string', enum: ['Settlement', 'Wilderness'] }, chaos: { type: 'integer' }, tension: { type: 'integer' },
             weapons: { type: 'string' }, renown: { type: 'integer' }, standing: { type: 'integer' }, travel: { type: 'string' }, encounter: { type: 'string' },
+            moment: { type: 'string', enum: ['none', 'romance', 'intimate'], description: 'What the scene is now, for the chat picture: romance when the PC kisses or is held romantically, intimate when it becomes sexual, none when it ends. A new place or day clears it.' },
         },
         required: [],
         action: (a) => {
@@ -1126,6 +1127,8 @@ const TOOLS = [
                 const clearable = k === 'travel' || k === 'encounter';
                 if (a[k] !== undefined && a[k] !== null && (a[k] !== '' || clearable)) { S.scene[k] = a[k]; out.push(`${k} ${a[k] === '' ? '(cleared)' : a[k]}`); }
             }
+            if ((S.scene.location !== prevLoc || dayLines.length) && S.scene.moment && S.scene.moment !== 'none') S.scene.moment = 'none';
+            if (['none', 'romance', 'intimate'].includes(a.moment) && a.moment !== (S.scene.moment || 'none')) { S.scene.moment = a.moment; out.push(`moment ${a.moment}`); }
             if (!out.length) return 'No change.';
             ledger(`Scene: ${out.join(', ')}`);
             if (S.scene.location !== prevLoc || dayLines.length) refreshWorld();
@@ -3040,7 +3043,7 @@ async function showSetup() {
 // ---------------------------------------------------------------- backgrounds
 // The chat background follows the scene: wolf form, combat or bad wounds first, then the place words of the location.
 // Files live in SillyTavern's Backgrounds; a row's phone file is used on a tall screen. The engine only paints #bg1 and puts the old one back.
-const BG_WHEN = ['place', 'wolf', 'combat', 'hurt', 'manual'];
+const BG_WHEN = ['place', 'wolf', 'combat', 'hurt', 'romance', 'intimate', 'manual'];
 function normBg(b) {
     const o = { on: b?.on !== false, pin: String(b?.pin || ''), rows: [] };
     o.rows = (Array.isArray(b?.rows) ? b.rows : []).filter((r) => r && String(r.tag || '').trim() && String(r.file || '').trim()).map((r) => ({
@@ -3060,6 +3063,9 @@ function pickBg(st = S) {
     const byWhen = (w) => b.rows.find((r) => r.when === w);
     if (/\bwolf\b/.test(conds) && byWhen('wolf')) return byWhen('wolf');
     if (st.combat && byWhen('combat')) return byWhen('combat');
+    const moment = st.scene.moment;
+    if ((moment === 'intimate' || moment === 'romance') && byWhen(moment)) return byWhen(moment);
+    if (moment === 'intimate' && byWhen('romance')) return byWhen('romance');
     if (st.pc.hpMax && st.pc.hp <= st.pc.hpMax / 3 && byWhen('hurt')) return byWhen('hurt');
     const loc = String(st.scene.location || '').toLowerCase();
     let best = null;
@@ -3110,7 +3116,7 @@ async function editBackgrounds() {
     if (!S) return noCampaign();
     const b = S.bg || normBg({ rows: [] });
     const now = pickBg();
-    let h = '<h3>🖼️ Backgrounds</h3><p class="dme-muted">The chat background follows the scene. Put the images in SillyTavern\'s 🖼️ Backgrounds first, then list them here by file name. "When": <b>place</b> rows match a word in the scene\'s location (the earliest word in the location wins); <b>wolf</b> shows while a condition names "wolf"; <b>combat</b> while a fight runs; <b>hurt</b> at a third of HP or less; <b>manual</b> only when you pin it (here, or type <code>/dm-bg tag</code> in the chat box; <code>/dm-bg auto</code> to follow the scene again). The phone file is used on a tall screen.</p>';
+    let h = '<h3>🖼️ Backgrounds</h3><p class="dme-muted">The chat background follows the scene. Put the images in SillyTavern\'s 🖼️ Backgrounds first, then list them here by file name. "When": <b>place</b> rows match a word in the scene\'s location (the earliest word in the location wins); <b>wolf</b> shows while a condition names "wolf"; <b>combat</b> while a fight runs; <b>hurt</b> at a third of HP or less; <b>romance</b> and <b>intimate</b> while the DM marks the scene that way (dm_scene moment); <b>manual</b> only when you pin it (here, or type <code>/dm-bg tag</code> in the chat box; <code>/dm-bg auto</code> to follow the scene again). The phone file is used on a tall screen.</p>';
     h += `<p>Now: <b>${esc(now ? now.tag : 'none (SillyTavern\'s own background)')}</b> · location: ${esc(S.scene.location || '—')}</p>`;
     h += field('Follow the scene (off: SillyTavern\'s own background)', 'on', b.on, 'check');
     h += `<label class="dme-field"><span>Pin one (ignore the scene)</span><select class="text_pole" data-f="pin"><option value="">— follow the scene —</option>${b.rows.map((r) => `<option ${r.tag === b.pin ? 'selected' : ''}>${esc(r.tag)}</option>`).join('')}</select></label>`;
