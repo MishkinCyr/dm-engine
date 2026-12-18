@@ -23,6 +23,8 @@ Game state, DM tools, paper-sheet popups, and a world that moves on its own, for
 - **Encounters (0.11):** `dm_encounter` rolls encounter checks per watch and whole encounters (type, who, threat, composition, Edge, doing, twist, stat rows) from the campaign's tables. `dm_combat start` needs a built encounter or foes with builds, fills each foe's row from its CR, and rolls their initiative.
 - **Rolls, part 2 (0.12):** the roll window has a box for what your character does; after the last asked roll it sends that to the DM for you (tick box, remembered; untick to type yourself). Rolls the DM asks for in plain text ("[Stealth DC 15 …]") become real requests. Extra dice must be named ("Guidance 1d4"). The DM is told when a Scar save fails, when time hasn't moved for 5 turns, and when a watch out of doors needs an encounter check.
 - **The swing (0.12.1):** every check you roll also gets a hidden d100. On 1-15 something goes wrong around it, on 91-100 something goes your way, whatever the check's result. Only the DM sees it, and it is locked with the roll.
+- **Items on the roll sheet (0.13):** an attack, advantage or "against her" row can name the item it needs (a blade, a cloak). It only counts while that item is worn or carried; rolling a blade she doesn't have says where it is. Opening tables can set clocks.
+- **Askyl in the North:** the Askyl preset is now a lythari of the Lurkwood, just rescued from the Arcane Brotherhood, with a rolled rescue opening, the cabal and the pack's fate as secret truths, two clocks, two healing scales, four Scars, a roll sheet and North encounter tables.
 
 ## Install
 Extensions → Install extension → `https://github.com/MishkinCyr/dm-engine` → Install.

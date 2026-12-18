@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.12.1';
+const VERSION = '0.13.0';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -357,7 +357,8 @@ function buildNowText() {
     }
     if (S.rs) {
         const pv = Object.entries(S.rs.passive).map(([k, v]) => `${k} ${v}`).join(', ');
-        if (pv || S.rs.againstMe.length) L.push(`${pc.name}'s passives: ${pv || 'none on record'}${S.rs.againstMe.length ? ` | against her: ${S.rs.againstMe.map((x) => `${x.on}: ${x.why}`).join('; ')}` : ''}`);
+        const agm = S.rs.againstMe.filter(rowOn);
+        if (pv || agm.length) L.push(`${pc.name}'s passives: ${pv || 'none on record'}${agm.length ? ` | against her: ${agm.map((x) => `${x.on}: ${x.why}`).join('; ')}` : ''}`);
         const fresh = S.rolls.filter((r) => r.fresh);
         if (fresh.length) {
             L.push(`${pc.name.toUpperCase()}'S ROLLS since your last reply (made by the engine and locked; these are the only valid rolls for ${pc.name}):`);
@@ -652,8 +653,8 @@ const SCAR_FAIL_NOTE = (name) => `SCAR SAVE FAILED: ${name}. Its response takes 
 function normRollSheet(r) {
     const o = { abil: {}, saves: {}, skills: {}, tools: {}, init: 0, passive: {}, attacks: [], sneak: '', critMin: 20, elvenAccuracy: false, luckyRes: 'Lucky', autoAdv: [], autoDis: [], againstMe: [], ...(r || {}) };
     for (const k of ['abil', 'saves', 'skills', 'tools', 'passive']) o[k] = Object.fromEntries(Object.entries(o[k] || {}).filter(([a]) => String(a).trim()).map(([a, b]) => [String(a).trim(), Number(b) || 0]));
-    o.attacks = (Array.isArray(o.attacks) ? o.attacks : []).filter((a) => a && String(a.name || '').trim()).map((a) => ({ name: String(a.name).trim(), bonus: Number(a.bonus) || 0, ability: String(a.ability || 'DEX').toUpperCase().slice(0, 3), dmg: String(a.dmg || '').trim(), type: String(a.type || ''), sneak: !!a.sneak, note: String(a.note || '') }));
-    for (const k of ['autoAdv', 'autoDis', 'againstMe']) o[k] = (Array.isArray(o[k]) ? o[k] : []).filter((x) => x && String(x.on || '').trim()).map((x) => ({ on: String(x.on).trim(), why: String(x.why || '') }));
+    o.attacks = (Array.isArray(o.attacks) ? o.attacks : []).filter((a) => a && String(a.name || '').trim()).map((a) => ({ name: String(a.name).trim(), bonus: Number(a.bonus) || 0, ability: String(a.ability || 'DEX').toUpperCase().slice(0, 3), dmg: String(a.dmg || '').trim(), type: String(a.type || ''), sneak: !!a.sneak, note: String(a.note || ''), item: String(a.item || '').trim() }));
+    for (const k of ['autoAdv', 'autoDis', 'againstMe']) o[k] = (Array.isArray(o[k]) ? o[k] : []).filter((x) => x && String(x.on || '').trim()).map((x) => ({ on: String(x.on).trim(), why: String(x.why || ''), item: String(x.item || '').trim() }));
     o.init = Number(o.init) || 0;
     o.critMin = Number(o.critMin) || 20;
     o.elvenAccuracy = !!o.elvenAccuracy;
@@ -669,6 +670,20 @@ function abilKey(name) {
 }
 
 /** What a roll is: { kind, key, label, mod, ability, attack?, untrained? } */
+/** A sheet row tied to an item (a cloak, a blade) counts only while that item is worn or carried. Returns [ok, where]. */
+function itemWith(name) {
+    if (!name) return [true, ''];
+    const n = norm(name);
+    const it = S.items.find((i) => norm(i.name) === n) || S.items.find((i) => norm(i.name).includes(n) || n.includes(norm(i.name)));
+    if (!it) return [false, 'not in her possessions'];
+    const w = norm(it.where || '');
+    if (w === 'worn' || w === 'carried') return [true, it.where];
+    const box = S.items.find((i) => norm(i.name) === w);
+    if (box && ['worn', 'carried'].includes(norm(box.where || ''))) return [true, it.where];
+    return [false, it.where || 'not with her'];
+}
+const rowOn = (x) => itemWith(x.item)[0];
+
 function rollTarget(kind, name) {
     const rs = S.rs;
     const n = norm(name);
@@ -683,6 +698,8 @@ function rollTarget(kind, name) {
     if (kind === 'attack') {
         const at = rs.attacks.find((x) => norm(x.name) === n) || rs.attacks.find((x) => n && (norm(x.name).includes(n) || n.includes(norm(x.name))));
         if (!at) throw new Error(`No attack "${name}" on the roll sheet. Attacks: ${rs.attacks.map((x) => x.name).join(', ') || 'none'}.`);
+        const [okIt, whereIt] = itemWith(at.item);
+        if (!okIt) throw new Error(norm(at.item) === norm(at.name) ? `${at.name} isn't with her (${whereIt}).` : `${at.name} needs ${at.item}, and it isn't with her (${whereIt}).`);
         return { kind, key: `attack:${at.name}`, label: at.name, mod: at.bonus, ability: at.ability, attack: at };
     }
     const sk = find(rs.skills);
@@ -736,8 +753,8 @@ function rollNamed(f) {
 function advFor(t, req, lucky) {
     const A = []; const D = [];
     const hit = (on) => { const o = norm(on); return o === norm(t.key) || o === norm(t.label) || o === t.kind || (t.kind === 'attack' && o === 'attacks'); };
-    for (const x of S.rs.autoAdv) if (hit(x.on)) A.push(x.why || x.on);
-    for (const x of S.rs.autoDis) if (hit(x.on)) D.push(x.why || x.on);
+    for (const x of S.rs.autoAdv) if (hit(x.on) && rowOn(x)) A.push(x.why || x.on);
+    for (const x of S.rs.autoDis) if (hit(x.on) && rowOn(x)) D.push(x.why || x.on);
     const conds = S.pc.conditions.map(norm);
     const has = (c) => conds.some((x) => x.startsWith(c));
     if (has('poisoned') && (t.kind === 'attack' || t.kind === 'check')) D.push('Poisoned');
@@ -1024,7 +1041,7 @@ function npcRoll(a) {
     const A = []; const D = [];
     if (a.adv === 'advantage') A.push('situation');
     if (a.adv === 'disadvantage') D.push('situation');
-    if (a.against_pc && S.rs) for (const x of S.rs.againstMe) if (norm(x.on) === norm(what) || (kind === 'attack' && norm(x.on) === 'attacks')) D.push(x.why || x.on);
+    if (a.against_pc && S.rs) for (const x of S.rs.againstMe) if (rowOn(x) && norm(x.on) === norm(what) || (kind === 'attack' && norm(x.on) === 'attacks')) D.push(x.why || x.on);
     const net = A.length && D.length ? 'none' : A.length ? 'adv' : D.length ? 'dis' : 'none';
     const dice = net === 'none' ? [d(20)] : [d(20), d(20)];
     const kept = net === 'adv' ? Math.max(...dice) : net === 'dis' ? Math.min(...dice) : dice[0];
@@ -2113,10 +2130,10 @@ async function editRollSheet(draftIn = null) {
     h += '<h3>Skills <span class="dme-muted">(any skill not listed rolls with its ability modifier)</span></h3>' + editTable('skills', [{ k: 'k', label: 'Skill' }, { k: 'v', label: 'Bonus', type: 'number', def: 0 }], Object.entries(rs.skills).map(([k, v]) => ({ k, v })), '+ Add skill');
     h += '<h3>Tools</h3>' + editTable('tools', [{ k: 'k', label: 'Tool' }, { k: 'v', label: 'Bonus', type: 'number', def: 0 }], Object.entries(rs.tools).map(([k, v]) => ({ k, v })), '+ Add tool');
     h += '<h3>Passives</h3>' + editTable('passive', [{ k: 'k', label: 'Passive' }, { k: 'v', label: 'Value', type: 'number', def: 10 }], Object.entries(rs.passive).map(([k, v]) => ({ k, v })), '+ Add passive');
-    h += '<h3>Attacks</h3>' + editTable('attacks', [{ k: 'name', label: 'Attack' }, { k: 'bonus', label: 'To hit', type: 'number', def: 0 }, { k: 'ability', label: 'Ability', type: 'select', options: ABIL, def: 'DEX' }, { k: 'dmg', label: 'Damage', def: '1d6' }, { k: 'type', label: 'Type' }, { k: 'sneak', label: 'Sneak', type: 'check' }], rs.attacks, '+ Add attack');
-    h += '<h3>Always advantage on</h3>' + editTable('autoAdv', [{ k: 'on', label: 'Applies to' }, { k: 'why', label: 'Why' }], rs.autoAdv, '+ Add');
-    h += '<h3>Always disadvantage on</h3>' + editTable('autoDis', [{ k: 'on', label: 'Applies to' }, { k: 'why', label: 'Why' }], rs.autoDis, '+ Add');
-    h += '<h3>Others have disadvantage against her</h3><p class="dme-muted">Their roll (Perception, attacks) when it is against her: e.g. Perception, Cloak of Elvenkind.</p>' + editTable('againstMe', [{ k: 'on', label: 'Their roll' }, { k: 'why', label: 'Why' }], rs.againstMe, '+ Add');
+    h += '<h3>Attacks</h3>' + editTable('attacks', [{ k: 'name', label: 'Attack' }, { k: 'bonus', label: 'To hit', type: 'number', def: 0 }, { k: 'ability', label: 'Ability', type: 'select', options: ABIL, def: 'DEX' }, { k: 'dmg', label: 'Damage', def: '1d6' }, { k: 'type', label: 'Type' }, { k: 'sneak', label: 'Sneak', type: 'check' }, { k: 'item', label: 'Needs item' }], rs.attacks, '+ Add attack');
+    h += '<h3>Always advantage on</h3>' + editTable('autoAdv', [{ k: 'on', label: 'Applies to' }, { k: 'why', label: 'Why' }, { k: 'item', label: 'Only with item' }], rs.autoAdv, '+ Add');
+    h += '<h3>Always disadvantage on</h3>' + editTable('autoDis', [{ k: 'on', label: 'Applies to' }, { k: 'why', label: 'Why' }, { k: 'item', label: 'Only with item' }], rs.autoDis, '+ Add');
+    h += '<h3>Others have disadvantage against her</h3><p class="dme-muted">Their roll (Perception, attacks) when it is against her: e.g. Perception, Cloak of Elvenkind.</p>' + editTable('againstMe', [{ k: 'on', label: 'Their roll' }, { k: 'why', label: 'Why' }, { k: 'item', label: 'Only with item' }], rs.againstMe, '+ Add');
     const c = ctx();
     let captured = null;
     const r = await c.callGenericPopup(`<div class="dme-wrap dme-form">${h}</div>`, c.POPUP_TYPE.CONFIRM, '', {
@@ -2821,7 +2838,7 @@ function pickRow(rows, roll) {
 // Opening tables. A row may be a string or an object with:
 // text, sub {die, rows} (rolled and appended), site (remembered for later rows' {site}),
 // location (may hold {site}), danger, dangerAdd, hp, exhaustion, conditions [],
-// injury (replaces the preset's placeholder raid wound), gear [{items, where}], rescuers (later rows use their rescue variant),
+// injury (replaces the preset's placeholder raid wound), gear [{items, where}], clocks [{name, set|add}], rescuers (later rows use their rescue variant),
 // rescue {text, location, gearWhere}.
 function rollOpening(op) {
     const lines = [];
@@ -2850,6 +2867,10 @@ function rollOpening(op) {
         if (r.hp) S.pc.hp = Math.min(r.hp, S.pc.hpMax || r.hp);
         if (r.exhaustion) S.pc.exhaustion = Math.max(S.pc.exhaustion || 0, r.exhaustion);
         for (const cnd of r.conditions || []) if (!S.pc.conditions.includes(cnd)) S.pc.conditions.push(cnd);
+        for (const ck of r.clocks || []) {
+            const c0 = S.clocks.find((x) => norm(x.name) === norm(ck.name));
+            if (c0) c0.cur = Math.max(0, Math.min(c0.max, ck.set !== undefined ? ck.set : c0.cur + (ck.add || 0)));
+        }
         if (r.injury) S.notes.injuries = [r.injury, ...S.notes.injuries.filter((x) => !/^Raid wound/i.test(x))];
         for (const g of r.gear || []) {
             for (const name of g.items) { const it = S.items.find((i) => norm(i.name) === norm(name)); if (it) it.where = g.where; }
@@ -3272,7 +3293,7 @@ function onGenerationEnded() {
 }
 
 // exposed for testing and power users
-globalThis.DMEngine = { get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle };
+globalThis.DMEngine = { rollOpening, get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle };
 
 jQuery(async () => {
     const c = ctx();

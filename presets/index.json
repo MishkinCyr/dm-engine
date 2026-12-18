@@ -1,9 +1,9 @@
 [
   {
     "file": "askyl.json",
-    "label": "Askyl in Menzoberranzan",
+    "label": "Askyl in the North",
     "button": "Start Askyl",
-    "desc": "captive in Menzoberranzan, with a rolled opening; the world builds itself"
+    "desc": "a lythari of the Lurkwood, just rescued from the Arcane Brotherhood after eighty years; rolled opening"
   },
   {
     "file": "glitch.json",
