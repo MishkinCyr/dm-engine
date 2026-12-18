@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.13.3';
+const VERSION = '0.14.0';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -180,6 +180,7 @@ function hydrate(obj) {
     s.rolls = Array.isArray(s.rolls) ? s.rolls : [];
     s.npcRolls = Array.isArray(s.npcRolls) ? s.npcRolls : [];
     s.rs = s.rs ? normRollSheet(s.rs) : null;
+    s.bg = s.bg ? normBg(s.bg) : null;
     return s;
 }
 
@@ -409,6 +410,7 @@ function updateInjections() {
     const c = ctx();
     const IN_CHAT = 1;
     const SYSTEM = 0;
+    try { applyBackground(); } catch (e) { console.warn('[DM Engine] background', e); }
     if (!S) {
         updateRollIcon();
         c.setExtensionPrompt(INJECT_NOW, '', IN_CHAT, 1);
@@ -2199,13 +2201,14 @@ async function loadRollsFromPreset() {
     try { starts = await (await fetch(new URL('./presets/index.json', import.meta.url))).json(); } catch { starts = []; }
     if (!starts.length) return toast('No presets found.', 'warning');
     const match = starts.findIndex((p) => norm(p.label) === norm(S.meta.label));
-    const r = await c.callGenericPopup(`<div class="dme-wrap"><h3>📦 Load from a preset</h3><p>Copies the preset's <b>roll sheet</b> and <b>encounter tables</b> into this campaign. Nothing else changes: not the sheet, the gear, the people or the story.</p>${match >= 0 ? `<p class="dme-muted">This campaign looks like <b>${esc(starts[match].label)}</b>.</p>` : ''}</div>`, c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Cancel', customButtons: starts.map((p, i) => ({ text: p.label, result: 2000 + i })) });
+    const r = await c.callGenericPopup(`<div class="dme-wrap"><h3>📦 Load from a preset</h3><p>Copies the preset's <b>roll sheet</b>, <b>encounter tables</b> and <b>backgrounds</b> into this campaign. Nothing else changes: not the sheet, the gear, the people or the story.</p>${match >= 0 ? `<p class="dme-muted">This campaign looks like <b>${esc(starts[match].label)}</b>.</p>` : ''}</div>`, c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Cancel', customButtons: starts.map((p, i) => ({ text: p.label, result: 2000 + i })) });
     if (!(r >= 2000 && starts[r - 2000])) return;
     try {
         const p = await loadPreset(starts[r - 2000].file);
         const sum = [];
         if (p.rs) { S.rs = normRollSheet(p.rs); sum.push(`roll sheet from ${starts[r - 2000].label}`); }
         if (p.tables) { S.tables = clone(p.tables); sum.push('encounter tables'); }
+        if (p.bg) { S.bg = normBg(p.bg); sum.push('backgrounds'); }
         if (!sum.length) return toast('That preset has no roll sheet or tables.', 'warning');
         await commitEdit(sum);
         toast('Loaded. Check it under 🎲 → ✏️ Roll sheet.', 'success');
@@ -2986,7 +2989,7 @@ async function showSetup() {
         <p>${S ? 'This chat already has a campaign. Starting a new one replaces its state from this point on.' : 'This chat has no campaign yet.'}</p>
         <p><b>🆕 New campaign</b>: describe the start in plain words; the engine reads your persona and builds the sheet for you to check.</p>
         ${starts.map((p) => `<p><b>${esc(p.button)}</b>: ${esc(p.desc || p.label)}.</p>`).join('')}
-        <p><b>📦 Roll sheet</b>: give a running campaign its preset's roll sheet and encounter tables, without touching anything else.</p>
+        <p><b>📦 Roll sheet</b>: give a running campaign its preset's roll sheet, encounter tables and backgrounds, without touching anything else.</p>
         <p><b>Edit raw state</b>: every value as JSON, for anything the ✏️ buttons don't cover.</p>
         <p class="dme-muted">DM Engine ${VERSION} · spell library: SRD 5.2, ${LIB.size} spells (CC-BY-4.0, Wizards of the Coast)</p></div>`,
     c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Close', customButtons: [{ text: '🆕 New campaign', result: 1001 }, ...starts.map((p, i) => ({ text: p.button, result: 2000 + i })), { text: '📦 Roll sheet', result: 1005 }, { text: 'Edit raw state', result: 1003 }, { text: 'Clear campaign', result: 1004 }] });
@@ -3024,11 +3027,101 @@ async function showSetup() {
 
 // ---------------------------------------------------------------- menu
 
+
+// ---------------------------------------------------------------- backgrounds
+// The chat background follows the scene: wolf form, combat or bad wounds first, then the place words of the location.
+// Files live in SillyTavern's Backgrounds; a row's phone file is used on a tall screen. The engine only paints #bg1 and puts the old one back.
+const BG_WHEN = ['place', 'wolf', 'combat', 'hurt'];
+function normBg(b) {
+    const o = { on: b?.on !== false, pin: String(b?.pin || ''), rows: [] };
+    o.rows = (Array.isArray(b?.rows) ? b.rows : []).filter((r) => r && String(r.tag || '').trim() && String(r.file || '').trim()).map((r) => ({
+        tag: String(r.tag).trim(), file: String(r.file).trim(), phone: String(r.phone || '').trim(),
+        when: BG_WHEN.includes(r.when) ? r.when : 'place',
+        words: (Array.isArray(r.words) ? r.words : String(r.words || '').split(',')).map((w) => String(w).trim()).filter(Boolean),
+    }));
+    return o;
+}
+const reEsc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Which background row fits the state now: pinned, then wolf, combat, hurt (a third of HP or less), then the earliest place word in the location. */
+function pickBg(st = S) {
+    const b = st?.bg;
+    if (!b?.on || !b.rows.length) return null;
+    if (b.pin) return b.rows.find((r) => r.tag === b.pin) || null;
+    const conds = (st.pc.conditions || []).join(' ').toLowerCase();
+    const byWhen = (w) => b.rows.find((r) => r.when === w);
+    if (/\bwolf\b/.test(conds) && byWhen('wolf')) return byWhen('wolf');
+    if (st.combat && byWhen('combat')) return byWhen('combat');
+    if (st.pc.hpMax && st.pc.hp <= st.pc.hpMax / 3 && byWhen('hurt')) return byWhen('hurt');
+    const loc = String(st.scene.location || '').toLowerCase();
+    let best = null;
+    for (const r of b.rows.filter((x) => x.when === 'place')) {
+        for (const w of r.words) {
+            const m = new RegExp(`\\b${reEsc(w.toLowerCase())}\\b`).exec(loc);
+            if (m && (!best || m.index < best.at || (m.index === best.at && w.length > best.len))) best = { row: r, at: m.index, len: w.length };
+        }
+    }
+    return best?.row || null;
+}
+let bgOriginal = null;
+let bgShown = '';
+function applyBackground() {
+    const el = document.getElementById('bg1');
+    if (!el) return;
+    const row = pickBg();
+    if (!row) {
+        if (bgOriginal !== null) { el.style.backgroundImage = bgOriginal; bgOriginal = null; bgShown = ''; }
+        return;
+    }
+    const tall = window.innerHeight > window.innerWidth;
+    const file = tall && row.phone ? row.phone : row.file;
+    if (file === bgShown) return;
+    if (bgOriginal === null) bgOriginal = el.style.backgroundImage || '';
+    el.style.backgroundImage = `url("backgrounds/${encodeURIComponent(file)}")`;
+    bgShown = file;
+}
+let bgResizeTimer = null;
+window.addEventListener('resize', () => { clearTimeout(bgResizeTimer); bgResizeTimer = setTimeout(() => { bgShown = ''; applyBackground(); }, 300); });
+
+async function editBackgrounds() {
+    if (!S) return noCampaign();
+    const b = S.bg || normBg({ rows: [] });
+    const now = pickBg();
+    let h = '<h3>🖼️ Backgrounds</h3><p class="dme-muted">The chat background follows the scene. Put the images in SillyTavern\'s 🖼️ Backgrounds first, then list them here by file name. "When": <b>place</b> rows match a word in the scene\'s location (the earliest word in the location wins); <b>wolf</b> shows while a condition names "wolf"; <b>combat</b> while a fight runs; <b>hurt</b> at a third of HP or less. The phone file is used on a tall screen.</p>';
+    h += `<p>Now: <b>${esc(now ? now.tag : 'none (SillyTavern\'s own background)')}</b> · location: ${esc(S.scene.location || '—')}</p>`;
+    h += field('Follow the scene (off: SillyTavern\'s own background)', 'on', b.on, 'check');
+    h += `<label class="dme-field"><span>Pin one (ignore the scene)</span><select class="text_pole" data-f="pin"><option value="">— follow the scene —</option>${b.rows.map((r) => `<option ${r.tag === b.pin ? 'selected' : ''}>${esc(r.tag)}</option>`).join('')}</select></label>`;
+    h += editTable('rows', [{ k: 'tag', label: 'Tag' }, { k: 'file', label: 'File' }, { k: 'phone', label: 'Phone file' }, { k: 'when', label: 'When', type: 'select', options: BG_WHEN, def: 'place' }, { k: 'words', label: 'Place words (comma-separated)' }], b.rows.map((r) => ({ ...r, words: r.words.join(', ') })), '+ Add background');
+    const c = ctx();
+    let captured = null;
+    const r = await c.callGenericPopup(`<div class="dme-wrap dme-form">${h}</div>`, c.POPUP_TYPE.CONFIRM, '', {
+        okButton: 'Save', cancelButton: 'Cancel', wide: true, large: true, allowVerticalScrolling: true, leftAlign: true,
+        onOpen: (p) => {
+            p.dlg.querySelectorAll('[data-add]').forEach((btn) => btn.addEventListener('click', () => {
+                const table = p.dlg.querySelector(`table[data-ed="${btn.getAttribute('data-add')}"]`);
+                const row = table.querySelector('tr[data-tpl]').cloneNode(true);
+                row.removeAttribute('data-tpl'); row.setAttribute('data-row', ''); row.style.display = '';
+                table.querySelector('tbody').appendChild(row); bindRow(row);
+            }));
+            p.dlg.querySelectorAll('tr[data-row]').forEach(bindRow);
+        },
+        onClosing: (p) => {
+            const fields = {}; p.dlg.querySelectorAll('[data-f]').forEach((el) => { fields[el.getAttribute('data-f')] = readEl(el); });
+            const rows = [...p.dlg.querySelectorAll('table[data-ed="rows"] tr[data-row]')].filter((x) => !x.classList.contains('dme-deleted')).map((x) => { const o = {}; x.querySelectorAll('[data-k]').forEach((el) => { o[el.getAttribute('data-k')] = readEl(el); }); return o; });
+            captured = { fields, rows }; return true;
+        },
+    });
+    if (r !== c.POPUP_RESULT.AFFIRMATIVE || !captured) return;
+    S.bg = normBg({ on: captured.fields.on, pin: captured.fields.pin, rows: captured.rows });
+    bgShown = '';
+    await commitEdit([`backgrounds: ${S.bg.rows.length} rows${S.bg.on ? '' : ', off'}${S.bg.pin ? `, pinned to ${S.bg.pin}` : ''}`]);
+    applyBackground();
+}
+
 async function openHub() {
     const c = ctx();
     const buttons = [
         ['🎲 Roll', showRolls], ['📜 Sheet', showSheet], ['✨ Spells, maneuvers & uses', showSpells], ['👥 People', showPeople], ['🌍 World', showWorld],
-        ['🛏️ Rest', doRest], ['🌅 New day', doNewDay], ['🔁 Sync', doSync], ['📖 Chronicle', showChronicle], ['✂️ Trim chat', trimChat], ['🔒 Truths', showTruths], ['⚙️ Setup', showSetup],
+        ['🛏️ Rest', doRest], ['🌅 New day', doNewDay], ['🔁 Sync', doSync], ['📖 Chronicle', showChronicle], ['✂️ Trim chat', trimChat], ['🔒 Truths', showTruths], ['🖼️ Backgrounds', editBackgrounds], ['⚙️ Setup', showSetup],
         ['🔄 Reload chat', reloadChat],
     ];
     const id = `dme_hub_${Date.now()}`;
@@ -3104,7 +3197,7 @@ function registerCommands() {
 
 // ---------------------------------------------------------------- events
 
-function onChatChanged() { loadStateFromChat(); updateInjections(); }
+function onChatChanged() { loadStateFromChat(); updateInjections(); bgShown = ''; setTimeout(() => { bgShown = ''; try { applyBackground(); } catch { /* no page */ } }, 600); }
 
 function onGenerationStarted(type) {
     loadStateFromChat({ excludeLast: type === 'swipe' });
@@ -3293,7 +3386,7 @@ function onGenerationEnded() {
 }
 
 // exposed for testing and power users
-globalThis.DMEngine = { rollOpening, get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle };
+globalThis.DMEngine = { rollOpening, pickBg, normBg, applyBackground, editBackgrounds, get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle };
 
 jQuery(async () => {
     const c = ctx();

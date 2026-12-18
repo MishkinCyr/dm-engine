@@ -1055,5 +1055,242 @@
       "nothing: exactly what it looks like",
       "they're already wounded, or already dead"
     ]
+  },
+  "bg": {
+    "on": true,
+    "pin": "",
+    "rows": [
+      {
+        "tag": "wolf",
+        "file": "askyl_wolf.jpg",
+        "phone": "askyl_wolf_phone.jpg",
+        "when": "wolf",
+        "words": []
+      },
+      {
+        "tag": "combat",
+        "file": "askyl_combat.jpg",
+        "phone": "askyl_combat_phone.jpg",
+        "when": "combat",
+        "words": []
+      },
+      {
+        "tag": "hurt",
+        "file": "askyl_hurt.jpg",
+        "phone": "askyl_hurt_phone.jpg",
+        "when": "hurt",
+        "words": []
+      },
+      {
+        "tag": "cell",
+        "file": "askyl_cell.jpg",
+        "phone": "askyl_cell_phone.jpg",
+        "when": "place",
+        "words": [
+          "cell",
+          "cells",
+          "cage",
+          "caged",
+          "stall",
+          "menagerie",
+          "prison",
+          "dungeon",
+          "shackled",
+          "chained",
+          "gaol"
+        ]
+      },
+      {
+        "tag": "lab",
+        "file": "askyl_lab.jpg",
+        "phone": "askyl_lab_phone.jpg",
+        "when": "place",
+        "words": [
+          "lab",
+          "laboratory",
+          "lower levels",
+          "experiment",
+          "workroom",
+          "alchemist"
+        ]
+      },
+      {
+        "tag": "ship",
+        "file": "askyl_ship.jpg",
+        "phone": "askyl_ship_phone.jpg",
+        "when": "place",
+        "words": [
+          "ship",
+          "cabin",
+          "below decks",
+          "hold",
+          "fishing boat",
+          "deck"
+        ]
+      },
+      {
+        "tag": "barge",
+        "file": "askyl_barge.jpg",
+        "phone": "askyl_barge_phone.jpg",
+        "when": "place",
+        "words": [
+          "barge",
+          "river",
+          "raft",
+          "ferry",
+          "mirar"
+        ]
+      },
+      {
+        "tag": "safehouse",
+        "file": "askyl_safehouse.jpg",
+        "phone": "askyl_safehouse_phone.jpg",
+        "when": "place",
+        "words": [
+          "safehouse",
+          "safe house",
+          "attic",
+          "harper",
+          "harpers",
+          "hideout"
+        ]
+      },
+      {
+        "tag": "bedroom",
+        "file": "askyl_bedroom.jpg",
+        "phone": "askyl_bedroom_phone.jpg",
+        "when": "place",
+        "words": [
+          "bedroom",
+          "guest room",
+          "back room",
+          "room",
+          "bed",
+          "chamber",
+          "villa",
+          "inn"
+        ]
+      },
+      {
+        "tag": "grove",
+        "file": "askyl_grove.jpg",
+        "phone": "askyl_grove_phone.jpg",
+        "when": "place",
+        "words": [
+          "grove",
+          "druid",
+          "druids",
+          "glade",
+          "standing stones",
+          "spring",
+          "moss hollow"
+        ]
+      },
+      {
+        "tag": "thunderbeast",
+        "file": "askyl_thunderbeast.jpg",
+        "phone": "askyl_thunderbeast_phone.jpg",
+        "when": "place",
+        "words": [
+          "uthgardt",
+          "thunderbeast",
+          "war camp",
+          "hide tent",
+          "tent",
+          "tents",
+          "barbarian"
+        ]
+      },
+      {
+        "tag": "mirabar",
+        "file": "askyl_mirabar.jpg",
+        "phone": "askyl_mirabar_phone.jpg",
+        "when": "place",
+        "words": [
+          "mirabar",
+          "mithral hall",
+          "dwarf",
+          "dwarves",
+          "dwarven",
+          "mine",
+          "mines",
+          "forge",
+          "smithy"
+        ]
+      },
+      {
+        "tag": "luskan",
+        "file": "askyl_luskan.jpg",
+        "phone": "askyl_luskan_phone.jpg",
+        "when": "place",
+        "words": [
+          "luskan",
+          "host tower",
+          "harbour",
+          "harbor",
+          "docks",
+          "dock",
+          "wharf",
+          "quay",
+          "port",
+          "sea cave",
+          "coast"
+        ]
+      },
+      {
+        "tag": "neverwinter",
+        "file": "askyl_neverwinter.jpg",
+        "phone": "askyl_neverwinter_phone.jpg",
+        "when": "place",
+        "words": [
+          "neverwinter",
+          "silverymoon",
+          "waterdeep",
+          "nesmé",
+          "nesme",
+          "city",
+          "town",
+          "street",
+          "market",
+          "bridge",
+          "fort",
+          "waystation"
+        ]
+      },
+      {
+        "tag": "lurkwood",
+        "file": "askyl_lurkwood.jpg",
+        "phone": "askyl_lurkwood_phone.jpg",
+        "when": "place",
+        "words": [
+          "lurkwood",
+          "snow",
+          "snowy",
+          "winter",
+          "den"
+        ]
+      },
+      {
+        "tag": "wilds",
+        "file": "askyl_wilds.jpg",
+        "phone": "askyl_wilds_phone.jpg",
+        "when": "place",
+        "words": [
+          "forest",
+          "wood",
+          "woods",
+          "neverwinter wood",
+          "trail",
+          "road",
+          "hills",
+          "wilds",
+          "moor",
+          "moors",
+          "evermoors",
+          "camp",
+          "clearing"
+        ]
+      }
+    ]
   }
 }
