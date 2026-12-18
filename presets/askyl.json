@@ -1290,6 +1290,20 @@
           "camp",
           "clearing"
         ]
+      },
+      {
+        "tag": "romance",
+        "file": "askyl_romance.jpg",
+        "phone": "askyl_romance_phone.jpg",
+        "when": "manual",
+        "words": []
+      },
+      {
+        "tag": "intimate",
+        "file": "askyl_intimate.jpg",
+        "phone": "askyl_intimate_phone.jpg",
+        "when": "manual",
+        "words": []
       }
     ]
   }

@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.14.0';
+const VERSION = '0.14.1';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -215,6 +215,15 @@ function stampMessage(mes) {
         mes.swipe_info[mes.swipe_id].extra.dme = clone(S);
     }
     dirty = false;
+}
+
+/** Save the state onto the last message without posting a note (small UI changes like a pinned background). */
+async function saveStateQuietly() {
+    const c = ctx();
+    const last = c.chat?.[c.chat.length - 1];
+    if (!S || !last) return;
+    stampMessage(last);
+    try { await c.saveChat?.(); } catch (e) { console.warn('[DM Engine] save', e); }
 }
 
 /** Post a small note in the chat (hidden from the AI) that carries the new state. */
@@ -3031,7 +3040,7 @@ async function showSetup() {
 // ---------------------------------------------------------------- backgrounds
 // The chat background follows the scene: wolf form, combat or bad wounds first, then the place words of the location.
 // Files live in SillyTavern's Backgrounds; a row's phone file is used on a tall screen. The engine only paints #bg1 and puts the old one back.
-const BG_WHEN = ['place', 'wolf', 'combat', 'hurt'];
+const BG_WHEN = ['place', 'wolf', 'combat', 'hurt', 'manual'];
 function normBg(b) {
     const o = { on: b?.on !== false, pin: String(b?.pin || ''), rows: [] };
     o.rows = (Array.isArray(b?.rows) ? b.rows : []).filter((r) => r && String(r.tag || '').trim() && String(r.file || '').trim()).map((r) => ({
@@ -3082,11 +3091,26 @@ function applyBackground() {
 let bgResizeTimer = null;
 window.addEventListener('resize', () => { clearTimeout(bgResizeTimer); bgResizeTimer = setTimeout(() => { bgShown = ''; applyBackground(); }, 300); });
 
+async function pinBg(tag) {
+    if (!S?.bg) return toast('No backgrounds in this campaign (🖼️ Backgrounds in the menu).', 'warning');
+    const t = norm(tag);
+    if (!t || t === 'auto' || t === 'off') S.bg.pin = '';
+    else {
+        const row = S.bg.rows.find((r) => norm(r.tag) === t);
+        if (!row) return toast(`No background "${tag}". Tags: ${S.bg.rows.map((r) => r.tag).join(', ')}`, 'warning');
+        S.bg.pin = row.tag;
+    }
+    bgShown = '';
+    applyBackground();
+    await saveStateQuietly();
+    toast(S.bg.pin ? `Background: ${S.bg.pin} (pinned; /dm-bg auto to follow the scene)` : 'Background follows the scene again.');
+}
+
 async function editBackgrounds() {
     if (!S) return noCampaign();
     const b = S.bg || normBg({ rows: [] });
     const now = pickBg();
-    let h = '<h3>🖼️ Backgrounds</h3><p class="dme-muted">The chat background follows the scene. Put the images in SillyTavern\'s 🖼️ Backgrounds first, then list them here by file name. "When": <b>place</b> rows match a word in the scene\'s location (the earliest word in the location wins); <b>wolf</b> shows while a condition names "wolf"; <b>combat</b> while a fight runs; <b>hurt</b> at a third of HP or less. The phone file is used on a tall screen.</p>';
+    let h = '<h3>🖼️ Backgrounds</h3><p class="dme-muted">The chat background follows the scene. Put the images in SillyTavern\'s 🖼️ Backgrounds first, then list them here by file name. "When": <b>place</b> rows match a word in the scene\'s location (the earliest word in the location wins); <b>wolf</b> shows while a condition names "wolf"; <b>combat</b> while a fight runs; <b>hurt</b> at a third of HP or less; <b>manual</b> only when you pin it (here, or type <code>/dm-bg tag</code> in the chat box; <code>/dm-bg auto</code> to follow the scene again). The phone file is used on a tall screen.</p>';
     h += `<p>Now: <b>${esc(now ? now.tag : 'none (SillyTavern\'s own background)')}</b> · location: ${esc(S.scene.location || '—')}</p>`;
     h += field('Follow the scene (off: SillyTavern\'s own background)', 'on', b.on, 'check');
     h += `<label class="dme-field"><span>Pin one (ignore the scene)</span><select class="text_pole" data-f="pin"><option value="">— follow the scene —</option>${b.rows.map((r) => `<option ${r.tag === b.pin ? 'selected' : ''}>${esc(r.tag)}</option>`).join('')}</select></label>`;
@@ -3182,6 +3206,12 @@ function registerCommands() {
     if (!c.SlashCommandParser || !c.SlashCommand) return;
     const cmd = (name, fn, help) => c.SlashCommandParser.addCommandObject(c.SlashCommand.fromProps({ name, callback: async () => { await fn(); return ''; }, helpString: help }));
     cmd('dm', openHub, 'Open the DM Engine menu.');
+    try {
+        ctx().SlashCommandParser?.addCommandObject?.(ctx().SlashCommand.fromProps({
+            name: 'dm-bg', helpString: 'DM Engine: show a background by its tag (/dm-bg romance), or /dm-bg auto to follow the scene.',
+            unnamedArgumentList: [], callback: async (_a, v) => { await pinBg(String(v || '').trim()); return ''; },
+        }));
+    } catch (e) { console.warn('[DM Engine] /dm-bg', e); }
     cmd('dm-roll', showRolls, 'Roll dice: answer the DM\'s request, or roll something yourself.');
     cmd('dm-sheet', showSheet, 'Show the character sheet.');
     cmd('dm-spells', showSpells, 'Show spells and uses.');
