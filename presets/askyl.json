@@ -285,10 +285,10 @@
     "strain": 3,
     "strainMax": 6,
     "breaks": [
-      "The wolf takes her: she changes and runs, and won't come back to elf form until the scene ends",
-      "Kill the cage: she attacks whatever holds her, or whoever looks like a captor, far past need",
-      "The howl: she howls her pack's names until her voice is gone; everyone for a mile hears it",
-      "Gone to ground: she hides somewhere tight and dark, unreachable until someone she trusts, or Drizzle, reaches her"
+      "Fight: feral, she attacks whoever is closest or reaching for her, friend or foe, in whatever form she's in, and doesn't stop at a disabling blow",
+      "Flight: she runs (as the wolf if she can), through anything in the way, and goes to ground far off; nobody finds her for hours",
+      "Freeze: rigid, eyes blazing, unable to act or answer; anyone who touches her risks the Fight",
+      "Cornered: back to a wall, snarling; she attacks anything that comes within reach and nothing that doesn't"
     ],
     "scars": [
       {
