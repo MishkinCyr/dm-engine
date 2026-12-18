@@ -52,3 +52,16 @@
 .dme-req { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0; }
 .dme-rollbtn { padding: 10px 14px; font-size: 1.05em; }
 .dme-wrap h4 { margin: 0.7em 0 0.3em; }
+
+/* Popups with many buttons (Setup, Rolls): wrap the buttons onto several rows instead of running off the edge. */
+.popup:has(.dme-wrap) .popup-controls {
+    flex-wrap: wrap;
+    justify-content: center;
+    row-gap: 6px;
+}
+.popup:has(.dme-wrap) .popup-controls .menu_button {
+    flex: 0 1 auto;
+    min-width: 6.5em;
+    max-width: 100%;
+    white-space: normal;
+}

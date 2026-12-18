@@ -7,6 +7,6 @@
     "css": "style.css",
     "generate_interceptor": "dmeGenerateInterceptor",
     "author": "MishkinCyr",
-    "version": "0.13.0",
+    "version": "0.13.1",
     "homePage": "https://github.com/MishkinCyr/dm-engine"
 }
