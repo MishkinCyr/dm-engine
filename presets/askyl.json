@@ -92,10 +92,10 @@
       "note": "whatever her rescuers had: too big, smelling of someone else"
     },
     {
-      "name": "Grey mantle",
+      "name": "Blue mantle",
       "qty": 1,
       "where": "held by her captors",
-      "note": "Cloak of Elvenkind: hood up, advantage on Stealth and disadvantage on Perception to see her. Pack-woven from her own shed winter fur, eighty years ago."
+      "note": "Cloak of Elvenkind: deep night-blue, high collar, silver clasp, ragged hem; a Thunderbeast pact-gift to the pack, eighty years ago. Pulled up over her head and face: advantage on Stealth, disadvantage on Perception to see her."
     },
     {
       "name": "Scimitar +1",
@@ -334,7 +334,7 @@
     "heldGear": [
       "Scimitar +1",
       "Shortsword +1",
-      "Grey mantle"
+      "Blue mantle"
     ],
     "playerKnows": {
       "intro": "She is out. For the first time in eighty years there is no cage around her, and she doesn't know the year. Her pack is dead; the silver collar is still at her throat. She knows who got her out, how it went, and where her blades are.",
@@ -538,12 +538,12 @@
                 "items": [
                   "Scimitar +1",
                   "Shortsword +1",
-                  "Grey mantle"
+                  "Blue mantle"
                 ],
                 "where": "held by her rescuers"
               }
             ],
-            "text": "Her rescuers grabbed her blades and the grey mantle from the cabal's trophy shelf. They're keeping them until they trust her."
+            "text": "Her rescuers grabbed her blades and the blue mantle from the cabal's trophy shelf. They're keeping them until they trust her."
           },
           "2": {
             "gear": [
@@ -551,12 +551,12 @@
                 "items": [
                   "Scimitar +1",
                   "Shortsword +1",
-                  "Grey mantle"
+                  "Blue mantle"
                 ],
                 "where": "carried"
               }
             ],
-            "text": "Her rescuers grabbed her blades and the grey mantle, and gave them straight back to her."
+            "text": "Her rescuers grabbed her blades and the blue mantle, and gave them straight back to her."
           },
           "3": {
             "gear": [
@@ -564,12 +564,12 @@
                 "items": [
                   "Scimitar +1",
                   "Shortsword +1",
-                  "Grey mantle"
+                  "Blue mantle"
                 ],
                 "where": "Host Tower, the cabal's trophy shelf"
               }
             ],
-            "text": "Her blades and the grey mantle are still on the cabal's trophy shelf in the Host Tower's lower levels."
+            "text": "Her blades and the blue mantle are still on the cabal's trophy shelf in the Host Tower's lower levels."
           },
           "4": {
             "gear": [
@@ -577,12 +577,12 @@
                 "items": [
                   "Scimitar +1",
                   "Shortsword +1",
-                  "Grey mantle"
+                  "Blue mantle"
                 ],
                 "where": "a collector in Neverwinter"
               }
             ],
-            "text": "The cabal sold her blades and the grey mantle years ago, to a collector of elven work in Neverwinter."
+            "text": "The cabal sold her blades and the blue mantle years ago, to a collector of elven work in Neverwinter."
           },
           "5": {
             "gear": [
@@ -595,7 +595,7 @@
               {
                 "items": [
                   "Shortsword +1",
-                  "Grey mantle"
+                  "Blue mantle"
                 ],
                 "where": "Host Tower, the cabal's trophy shelf"
               }
@@ -613,12 +613,12 @@
               },
               {
                 "items": [
-                  "Grey mantle"
+                  "Blue mantle"
                 ],
                 "where": "carried"
               }
             ],
-            "text": "Her blades were melted down long ago for their steel. The grey mantle survived, thrown in a crate of 'specimen effects' her rescuers grabbed."
+            "text": "Her blades were melted down long ago for their steel. The blue mantle survived, thrown in a crate of 'specimen effects' her rescuers grabbed."
           }
         }
       },
@@ -787,16 +787,16 @@
     "autoAdv": [
       {
         "on": "Stealth",
-        "why": "Cloak of Elvenkind (grey mantle)",
-        "item": "Grey mantle"
+        "why": "Cloak of Elvenkind (blue mantle)",
+        "item": "Blue mantle"
       }
     ],
     "autoDis": [],
     "againstMe": [
       {
         "on": "Perception",
-        "why": "Cloak of Elvenkind (grey mantle): disadvantage on Perception to see her",
-        "item": "Grey mantle"
+        "why": "Cloak of Elvenkind (blue mantle): disadvantage on Perception to see her",
+        "item": "Blue mantle"
       }
     ]
   },
