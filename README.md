@@ -25,6 +25,7 @@ Game state, DM tools, paper-sheet popups, and a world that moves on its own, for
 - **The swing (0.12.1):** every check you roll also gets a hidden d100. On 1-15 something goes wrong around it, on 91-100 something goes your way, whatever the check's result. Only the DM sees it, and it is locked with the roll.
 - **Items on the roll sheet (0.13):** an attack, advantage or "against her" row can name the item it needs (a blade, a cloak). It only counts while that item is worn or carried; rolling a blade she doesn't have says where it is. Opening tables can set clocks.
 - **Backgrounds (0.14):** 🖼️ in the menu. The chat background follows the scene: a picture per place (matched by words in the location), plus wolf form, combat and badly hurt. Phone pictures on tall screens. Images live in SillyTavern's own Backgrounds; presets can carry the list.
+- **Pacing (0.15):** a scene that stalls (same place, same people, no roll, no clock moving) gets a popup after about 8 turns: **Keep talking** (asks again in 6), **Fast forward** (the DM sums up, closes the scene and moves to the next beat; no dice) or **World moves on** (the engine checks each remaining watch of the day for an intrusion, then lets the day pass if nothing finds you). The check uses the place's Danger shifted by `dm_scene safety` (locked, safe, ordinary, exposed, hostile), so a locked room in a noble house is quieter than a street in the same district; in a safe place a Combat result becomes Social. A hit cuts to that watch; a miss starts the next day with the usual daily rolls. After 5 quiet turns the DM is also told to close the scene when its purpose is spent and to pick the time that passed by what the scene was for. Always available from the menu (⏩ Move on) and `/dm-pace`; Setup has an on/off switch.
 - **Askyl in the North:** the Askyl preset is now a lythari of the Lurkwood, just rescued from the Arcane Brotherhood, with a rolled rescue opening, the cabal and the pack's fate as secret truths, two clocks, two healing scales, four Scars, a roll sheet and North encounter tables.
 
 ## Install
@@ -32,7 +33,7 @@ Extensions → Install extension → `https://github.com/MishkinCyr/dm-engine` �
 Requires Chat Completion with **Enable function calling** on (AI Response Configuration).
 
 ## Commands
-`/dm`, `/dm-roll`, `/dm-sheet`, `/dm-spells`, `/dm-people`, `/dm-world`, `/dm-rest`, `/dm-newday`, `/dm-sync`, `/dm-chronicle`, `/dm-trim`, `/dm-setup`
+`/dm`, `/dm-roll`, `/dm-sheet`, `/dm-spells`, `/dm-people`, `/dm-world`, `/dm-rest`, `/dm-newday`, `/dm-pace`, `/dm-sync`, `/dm-chronicle`, `/dm-trim`, `/dm-setup`
 
 ## Legal
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License, available at https://creativecommons.org/licenses/by/4.0/legalcode. Spell data structured by the [5e-bits/5e-database](https://github.com/5e-bits/5e-database) project (MIT).

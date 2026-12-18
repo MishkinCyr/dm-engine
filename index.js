@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.14.2';
+const VERSION = '0.15.0';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -344,7 +344,7 @@ function buildNowText() {
     const sc = S.scene;
     L.push('[CURRENT STATE — live values from the DM Engine. They are true; do not contradict them. When something changes, call the matching dm_ tool.]');
     L.push(`Day ${sc.day}, Watch ${sc.watch}/6 | ${sc.location || 'location unset'} (Danger ${sc.danger}) | Mode: ${sc.mode} | Chaos ${sc.chaos} | Tension ${sc.tension}${sc.moment && sc.moment !== 'none' ? ` | Moment: ${sc.moment} (set dm_scene moment "none" when it ends)` : ''}`);
-    L.push(`Weapons drawn: ${sc.weapons || 'none'} | Renown ${sc.renown || 0} | Standing here ${sc.standing || 0}`);
+    L.push(`Weapons drawn: ${sc.weapons || 'none'} | Renown ${sc.renown || 0} | Standing here ${sc.standing || 0}${sc.safety && sc.safety !== 'ordinary' ? ` | Safety here: ${sc.safety}` : ''}`);
     if (sc.mode === 'Wilderness' && sc.travel) L.push(`Travel: ${sc.travel}`);
     if (sc.encounter) L.push(`Encounter (built, not started): ${sc.encounter}`);
     const pc = S.pc;
@@ -388,6 +388,8 @@ function buildNowText() {
     if (S.meta.watchTurn === undefined) S.meta.watchTurn = userTurns();
     const sinceWatch = userTurns() - S.meta.watchTurn;
     if (sinceWatch >= 5) L.push(`TIME: ${sinceWatch} player turns since the watch last changed (still Day ${S.scene.day}, Watch ${S.scene.watch}). Count the hours this has taken (TRAVEL & TIME). If four have passed, advance it now with dm_scene watch, then run the encounter check it asks for.`);
+    const pace = paceNowText();
+    if (pace) L.push(pace);
     if (S.meta.enginePool !== false) {
         const pool = dicePool();
         if (pool) L.push(`DM DICE POOL for this turn (for NPCs and tables when not using dm_roll; each type left to right; out of a type, use its average): ${Object.entries(pool.dice).map(([k, v]) => `${k}: ${v.join(' ')}`).join(' | ')}`);
@@ -987,6 +989,7 @@ function buildEncounter(a = {}) {
         type = R?.type ? fromRanges(R.type, r) : '';
         out.push(`TYPE d100 ${r}${type ? ` = ${type}` : ' (read it on the region\'s column of the campaign\'s encounter tables)'}`);
         if (type === 'Front' && !activeFronts().length) { type = 'Social'; out.push('  (Front, but no Front is active: Social)'); }
+        if (a.safe && type === 'Combat') { type = 'Social'; out.push('  (a safe place: Combat becomes Social: a confrontation, a threat, someone with a grievance; not a fight unless the player starts one)'); }
     } else out.push(`TYPE: ${type} (already violent, not rolled)`);
     let wr = d(20); let who = '';
     if (R?.who?.length) {
@@ -1024,6 +1027,25 @@ function buildEncounter(a = {}) {
     S.meta.encounterBuilt = { day: S.scene.day, summary };
     ledger(`Encounter built: ${summary}`);
     return { lines: out, summary, type, threat };
+}
+
+/** The encounter check for n watches spent out: d20 + Tension vs the Danger threshold, once per watch. Stops at the first hit and builds it. */
+function watchChecks(n, dg, a = {}, firstWatch = 1) {
+    const sc = S.scene;
+    const thr = ENC_THRESH[dg];
+    const lines = [];
+    for (let i = 0; i < n; i++) {
+        const w = firstWatch + i;
+        const r = d(20); const tot = r + (sc.tension || 0);
+        const met = r === 20 || (r !== 1 && tot >= thr);
+        lines.push(`Watch ${w}: d20 ${r} + Tension ${sc.tension || 0} = ${tot} vs ${thr} (Danger ${dg})${r === 20 ? ' — natural 20' : r === 1 ? ' — natural 1' : ''} — ${met ? 'MET' : 'miss'}`);
+        if (met) {
+            sc.tension = 0;
+            return { lines, hit: { watch: w, build: buildEncounter({ ...a, danger: dg }) } };
+        }
+        sc.tension = Math.min(6, (sc.tension || 0) + 1);
+    }
+    return { lines, hit: null };
 }
 
 function npcBuildOf(name) {
@@ -1104,11 +1126,12 @@ const TOOLS = [
     {
         name: 'dm_scene',
         displayName: 'Scene',
-        description: 'Update the scene: day, watch (1-6), location, danger (1-5), mode (Settlement or Wilderness), chaos (3-9), tension (0-6), weapons (what the PC has drawn), renown and standing (standing = with the people of the current place), travel (Wilderness only: destination and miles, pace, weather, rations, water), encounter (a built but not yet started encounter: name | Threat | composition | Edge | goal; empty string to clear). Advancing the day makes the engine roll that day\'s world dice (Chaos, World Fronts, Town Event, World Knocks); the tool returns them: use those results. Send only the fields that change.',
+        description: 'Update the scene: day, watch (1-6), location, danger (1-5), mode (Settlement or Wilderness), chaos (3-9), tension (0-6), weapons (what the PC has drawn), renown and standing (standing = with the people of the current place), travel (Wilderness only: destination and miles, pace, weather, rations, water), encounter (a built but not yet started encounter: name | Threat | composition | Edge | goal; empty string to clear), safety (how safe the exact spot is, apart from the region Danger: locked = a barred room in a safe house; safe = home ground, a guarded hall; ordinary; exposed = open street, a camp in the open; hostile = enemy ground; set it when the place changes, it resets to ordinary when the location changes), region (the encounter-table column for this place, e.g. CITY, TUNNELS, WILD, DEEP; the engine uses it when the world moves on while the player waits). Advancing the day makes the engine roll that day\'s world dice (Chaos, World Fronts, Town Event, World Knocks); the tool returns them: use those results. Send only the fields that change.',
         properties: {
             day: { type: 'integer' }, watch: { type: 'integer' }, location: { type: 'string' }, danger: { type: 'integer' },
             mode: { type: 'string', enum: ['Settlement', 'Wilderness'] }, chaos: { type: 'integer' }, tension: { type: 'integer' },
             weapons: { type: 'string' }, renown: { type: 'integer' }, standing: { type: 'integer' }, travel: { type: 'string' }, encounter: { type: 'string' },
+            safety: { type: 'string', enum: ['locked', 'safe', 'ordinary', 'exposed', 'hostile'] }, region: { type: 'string' },
             moment: { type: 'string', enum: ['none', 'romance', 'intimate'], description: 'What the scene is now, for the chat picture: romance when the PC kisses or is held romantically, intimate when it becomes sexual, none when it ends. A new place or day clears it.' },
         },
         required: [],
@@ -1123,7 +1146,8 @@ const TOOLS = [
                 while (S.scene.day < target) dayLines = dayLines.concat([`Day ${S.scene.day + 1}:`], advanceDay());
                 out.push(`day ${S.scene.day}`);
             }
-            for (const k of ['watch', 'location', 'danger', 'mode', 'chaos', 'tension', 'weapons', 'renown', 'standing', 'travel', 'encounter']) {
+            if (a.location !== undefined && a.location !== '' && a.location !== prevLoc) { delete S.scene.safety; delete S.scene.region; }
+            for (const k of ['watch', 'location', 'danger', 'mode', 'chaos', 'tension', 'weapons', 'renown', 'standing', 'travel', 'encounter', 'safety', 'region']) {
                 const clearable = k === 'travel' || k === 'encounter';
                 if (a[k] !== undefined && a[k] !== null && (a[k] !== '' || clearable)) { S.scene[k] = a[k]; out.push(`${k} ${a[k] === '' ? '(cleared)' : a[k]}`); }
             }
@@ -1644,19 +1668,10 @@ const TOOLS = [
             }
             const n = Math.max(1, Math.min(6, Number(a.watches) || 1));
             const dg = Math.max(1, Math.min(5, Number(a.danger) || sc.danger || 1));
-            const thr = ENC_THRESH[dg];
-            const lines = [];
-            for (let w = 1; w <= n; w++) {
-                const r = d(20); const tot = r + (sc.tension || 0);
-                const met = r === 20 || (r !== 1 && tot >= thr);
-                lines.push(`Watch ${w}: d20 ${r} + Tension ${sc.tension || 0} = ${tot} vs ${thr} (Danger ${dg})${r === 20 ? ' — natural 20' : r === 1 ? ' — natural 1' : ''} — ${met ? 'MET' : 'miss'}`);
-                if (met) {
-                    sc.tension = 0;
-                    const b = buildEncounter(a);
-                    ledger(`Encounter check met (watch ${w} of ${n})`);
-                    return `${lines.join('\n')}\nTension → 0. The encounter happens in watch ${w}; stop any time skip there.\n${b.lines.join('\n')}\nIt must reach the scene now (TYPE decides whether it is a fight). Record the time with dm_scene watch.`;
-                }
-                sc.tension = Math.min(6, (sc.tension || 0) + 1);
+            const { lines, hit } = watchChecks(n, dg, a);
+            if (hit) {
+                ledger(`Encounter check met (watch ${hit.watch} of ${n})`);
+                return `${lines.join('\n')}\nTension → 0. The encounter happens in watch ${hit.watch}; stop any time skip there.\n${hit.build.lines.join('\n')}\nIt must reach the scene now (TYPE decides whether it is a fight). Record the time with dm_scene watch.`;
             }
             ledger(`Encounter check ×${n}: no encounter; Tension ${sc.tension}`);
             return `${lines.join('\n')}\nNo encounter. Tension now ${sc.tension}. Record the time with dm_scene watch.`;
@@ -3002,9 +3017,10 @@ async function showSetup() {
         <p><b>🆕 New campaign</b>: describe the start in plain words; the engine reads your persona and builds the sheet for you to check.</p>
         ${starts.map((p) => `<p><b>${esc(p.button)}</b>: ${esc(p.desc || p.label)}.</p>`).join('')}
         <p><b>📦 Roll sheet</b>: give a running campaign its preset's roll sheet, encounter tables and backgrounds, without touching anything else.</p>
+        <p><b>⏩ Pacing popup</b>: after about 8 turns with nothing changing, offers keep talking, fast forward, or let the world move on. Tap to turn it ${S?.meta?.paceOff ? 'on' : 'off'}. (You can always open it from the menu: ⏩ Move on.)</p>
         <p><b>Edit raw state</b>: every value as JSON, for anything the ✏️ buttons don't cover.</p>
         <p class="dme-muted">DM Engine ${VERSION} · spell library: SRD 5.2, ${LIB.size} spells (CC-BY-4.0, Wizards of the Coast)</p></div>`,
-    c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Close', customButtons: [{ text: '🆕 New campaign', result: 1001 }, ...starts.map((p, i) => ({ text: p.button, result: 2000 + i })), { text: '📦 Roll sheet', result: 1005 }, { text: 'Edit raw state', result: 1003 }, { text: 'Clear campaign', result: 1004 }] });
+    c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Close', customButtons: [{ text: '🆕 New campaign', result: 1001 }, ...starts.map((p, i) => ({ text: p.button, result: 2000 + i })), { text: '📦 Roll sheet', result: 1005 }, { text: S?.meta?.paceOff ? '⏩ Pacing popup: off' : '⏩ Pacing popup: on', result: 1006 }, { text: 'Edit raw state', result: 1003 }, { text: 'Clear campaign', result: 1004 }] });
     const confirmReplace = async () => !S || (await c.callGenericPopup('Replace this chat\'s campaign?', c.POPUP_TYPE.CONFIRM)) === c.POPUP_RESULT.AFFIRMATIVE;
     if (r === 1001) { if (await confirmReplace()) await newCampaignWizard(); }
     else if (r >= 2000 && starts[r - 2000]) {
@@ -3022,6 +3038,11 @@ async function showSetup() {
         ledger('State edited by the player');
         refreshWorld();
         await postNote('✏️ <b>State edited by the player.</b>');
+    } else if (r === 1006) {
+        if (!S) return noCampaign();
+        S.meta.paceOff = !S.meta.paceOff;
+        await saveStateQuietly();
+        toast(`Pacing popup ${S.meta.paceOff ? 'off' : 'on'}.`, 'success');
     } else if (r === 1005) {
         if (!S) return noCampaign();
         await loadRollsFromPreset();
@@ -3151,7 +3172,7 @@ async function openHub() {
     const c = ctx();
     const buttons = [
         ['🎲 Roll', showRolls], ['📜 Sheet', showSheet], ['✨ Spells, maneuvers & uses', showSpells], ['👥 People', showPeople], ['🌍 World', showWorld],
-        ['🛏️ Rest', doRest], ['🌅 New day', doNewDay], ['🔁 Sync', doSync], ['📖 Chronicle', showChronicle], ['✂️ Trim chat', trimChat], ['🔒 Truths', showTruths], ['🖼️ Backgrounds', editBackgrounds], ['⚙️ Setup', showSetup],
+        ['🛏️ Rest', doRest], ['🌅 New day', doNewDay], ['⏩ Move on', () => pacePopup({ manual: true })], ['🔁 Sync', doSync], ['📖 Chronicle', showChronicle], ['✂️ Trim chat', trimChat], ['🔒 Truths', showTruths], ['🖼️ Backgrounds', editBackgrounds], ['⚙️ Setup', showSetup],
         ['🔄 Reload chat', reloadChat],
     ];
     const id = `dme_hub_${Date.now()}`;
@@ -3225,10 +3246,154 @@ function registerCommands() {
     cmd('dm-world', showWorld, 'Show the world.');
     cmd('dm-rest', doRest, 'Take a short or long rest.');
     cmd('dm-newday', doNewDay, 'Begin a new day: the engine rolls the world.');
+    cmd('dm-pace', () => pacePopup({ manual: true }), 'Move a stalled scene on: fast forward, or let the world move on.');
     cmd('dm-sync', doSync, 'Check the sheet against the recent story.');
     cmd('dm-setup', showSetup, 'DM Engine setup.');
     cmd('dm-chronicle', showChronicle, 'Open the chronicle: the written story so far.');
     cmd('dm-trim', trimChat, 'Hide old messages the chronicle already covers.');
+}
+
+// ---------------------------------------------------------------- pacing (0.15)
+// A scene that stalls (same place, same people, nothing rolled, no clock moving) gets a popup after PACE_AT turns:
+// keep talking, fast forward (the DM wraps the scene, no dice), or let the world move on (the engine checks each watch
+// of the day for an intrusion, the place's Danger and Safety setting the odds; a miss lets the day pass).
+
+const PACE_AT = 8;        // quiet turns before the popup
+const PACE_SNOOZE = 6;    // more quiet turns after "keep talking"
+const PACE_SOFT = 5;      // quiet turns before the DM is told, in CURRENT STATE, that the scene should close when its purpose is spent
+const SAFETY = { locked: -2, safe: -1, ordinary: 0, exposed: 1, hostile: 2 };
+const TIME_SCALE = 'TIME SCALE: choose what really passed by what the scene was for, not by the minutes of the talk. A haggle or short talk: up to an hour. A commission or job being made: until it is done, so days. A rest, a wound, a night: the next morning. A journey: the length of the road. Don\'t default to minutes.';
+
+let paceOpen = false;
+
+const effDanger = (sc = S.scene) => Math.max(1, Math.min(5, (Number(sc.danger) || 1) + (SAFETY[sc.safety] ?? 0)));
+
+function regionFor() {
+    const regions = Object.keys(S.tables?.regions || {});
+    const want = String(S.scene.region || '').toUpperCase();
+    if (want && regions.includes(want)) return want;
+    const guess = S.scene.mode === 'Wilderness' ? ['WILD', 'ROAD'] : ['CITY'];
+    return guess.find((g) => regions.includes(g)) || regions[0] || '';
+}
+
+/** What counts as something changing: a new place, time, person, clock, fight or a roll the player made. */
+function paceSig() {
+    const sc = S.scene;
+    const present = Object.entries(S.people).filter(([, p]) => p.present).map(([n]) => n).sort().join(',');
+    const fronts = S.fronts.map((f) => `${f.id}:${f.clock}:${f.status}`).join(',');
+    const clocks = (S.clocks || []).map((c) => `${c.name}:${c.cur}`).join(',');
+    const lastRoll = Object.keys(rollLog()).pop() || '';
+    return [sc.day, sc.watch, norm(sc.location), sc.mode, S.combat ? 'c' : '', sc.encounter ? 'e' : '', present, fronts, clocks, lastRoll, S.pending.length].join('|');
+}
+
+/** Turns since anything changed. Updates the stored marker when something did. */
+function paceTurns() {
+    const p = (S.meta.pace = S.meta.pace || {});
+    const sig = paceSig();
+    const t = userTurns();
+    if (p.sig !== sig || p.since === undefined || p.since > t) { p.sig = sig; p.since = t; p.snoozeTo = 0; dirty = true; }
+    return t - p.since;
+}
+
+function paceNowText() {
+    const p = S.meta.pace;
+    if (p?.directive?.text) return p.directive.text;
+    if (S.meta.paceOff || p?.since === undefined || S.combat) return '';
+    const n = userTurns() - p.since;
+    if (n < PACE_SOFT) return '';
+    return `PACING: this scene has run ${n} player turns with nothing changing (same place, same people, no roll, no clock). A scene ends when its purpose is spent: compress, close it, let the world intrude, or move the time on in this reply if the talk has made its point. ${TIME_SCALE}`;
+}
+
+/** The player chose "world moves on": the engine rolls the day's watches. Returns what the DM needs. */
+function worldMovesOn() {
+    const sc = S.scene;
+    const start = Math.max(1, Math.min(6, Number(sc.watch) || 1));
+    const eff = effDanger(sc);
+    const safe = eff <= 2;
+    const head = `Place: ${sc.location || 'unset'} | Danger ${sc.danger}${sc.safety && sc.safety !== 'ordinary' ? `, ${sc.safety}` : ''} → checked at Danger ${eff}, threshold ${ENC_THRESH[eff]}${safe ? ' (a safe place: a hit leans Social, not Combat)' : ''}.`;
+    const { lines, hit } = watchChecks(7 - start, eff, { region: regionFor(), safe }, start);
+    S.meta.watchTurn = userTurns();
+    if (hit) {
+        sc.watch = hit.watch;
+        ledger(`The world moves on: an intrusion in watch ${hit.watch}`);
+        return { hit: true, watch: hit.watch, lines: [head, ...lines, 'Tension → 0.', ...hit.build.lines] };
+    }
+    advanceDay();
+    if (sc.moment && sc.moment !== 'none') sc.moment = 'none';
+    ledger(`The world moves on: nothing found them; Day ${sc.day} begins`);
+    return { hit: false, lines: [head, ...lines, `No encounter in ${7 - start} watch${7 - start > 1 ? 'es' : ''}. Tension now ${sc.tension}.`] };
+}
+
+function setPaceDirective(kind, text) {
+    const p = (S.meta.pace = S.meta.pace || {});
+    p.directive = { kind, turn: userTurns(), text };
+    dirty = true;
+}
+
+/** The DM's final reply has landed: a pacing directive has done its work, and the quiet-turn count starts over. */
+function paceConsumed() {
+    const p = S.meta.pace;
+    if (!p?.directive || userTurns() <= p.directive.turn) return false;
+    delete p.directive;
+    p.sig = paceSig(); p.since = userTurns(); p.snoozeTo = 0;
+    dirty = true;
+    return true;
+}
+
+async function pacePopup({ manual = false } = {}) {
+    if (!S) return noCampaign();
+    const c = ctx();
+    const n = Math.max(0, userTurns() - (S.meta.pace?.since ?? userTurns()));
+    const sc = S.scene;
+    const eff = effDanger(sc);
+    const lead = manual
+        ? `<p>Move things along. ${n ? `The scene has run ${n} turn${n > 1 ? 's' : ''} without anything changing.` : ''}</p>`
+        : `<p>This scene has run <b>${n} turns</b> with nothing changing: same place, same people, no roll, no clock. Where does it go?</p>`;
+    const html = `<div class="dme-wrap"><h3>⏩ The scene has stalled</h3>${lead}
+        <p><b>Keep talking</b>: carry on. ${manual ? '' : `It asks again in ${PACE_SNOOZE} turns if nothing changes.`}</p>
+        <p><b>Fast forward</b>: the DM sums up what was said, closes the scene and moves to the next beat. No dice.</p>
+        <p><b>World moves on</b>: the day passes. The engine checks each remaining watch for an intrusion (${esc(sc.location || 'here')}, Danger ${sc.danger}${sc.safety && sc.safety !== 'ordinary' ? `, ${esc(sc.safety)}` : ''}, so checked at ${eff}). If something finds you, the scene cuts to that moment. If not, the next day begins.</p></div>`;
+    const r = await c.callGenericPopup(html, c.POPUP_TYPE.TEXT, '', { okButton: false, cancelButton: 'Keep talking', customButtons: [{ text: '⏩ Fast forward', result: 1001 }, { text: '🌍 World moves on', result: 1002 }] });
+    const p = (S.meta.pace = S.meta.pace || {});
+    if (r !== 1001 && r !== 1002) {
+        if (!manual) { p.snoozeTo = userTurns() + PACE_SNOOZE; dirty = true; await saveStateQuietly(); }
+        return;
+    }
+    const typed = (document.getElementById('send_textarea')?.value || '').trim();
+    if (r === 1001) {
+        setPaceDirective('ff', `PACING — FAST FORWARD: the player chose to move on from this scene (${n} turns, nothing changing). In this reply: sum up what was said, settled and learned in one tight paragraph (keep every promise, price, name and secret exactly as it was), close the scene, and move to the next story beat. The engine rolled nothing. ${TIME_SCALE} Record the new time and place with dm_scene (the usual watch and encounter-check rules apply if the time is spent out in the open). End on the next moment, with a choice for the player.`);
+        ledger('Fast forward chosen: the DM wraps the scene');
+        refreshWorld();
+        await postNote('⏩ <b>Fast forward.</b> The DM will wrap this scene and move to the next beat.');
+    } else {
+        const res = worldMovesOn();
+        const lines = res.lines.map((l) => `- ${l}`).join('\n');
+        if (res.hit) {
+            setPaceDirective('world', `PACING — THE WORLD MOVES ON (the player chose it; the engine made these rolls: use them, never reroll):\n${lines}\nAN INTRUSION LANDS in Watch ${res.watch} of 6 (4 hours each). First close the current scene in a line or two (how the talk ended, who left, what was settled). Then cut to the moment the intrusion arrives, at a believable hour inside that watch, and play it as the TYPE and WHO above say (the place's safety shaped them; a Social hit is a visitor, a message, a grievance, a Front showing itself, not a fight). Record the time with dm_scene. ${TIME_SCALE}`);
+        } else {
+            setPaceDirective('world', `PACING — THE WORLD MOVES ON (the player chose it; the engine made these rolls: use them, never reroll):\n${lines}\nNOTHING FOUND THEM: the day passes. Close the current scene in a line or two, then sum up the hours (what the PC did, what the quiet cost or bought) and open on Day ${S.scene.day}, using the NEW DAY rolls below as usual. ${TIME_SCALE}`);
+        }
+        refreshWorld();
+        await postNote(res.hit ? '🌍 <b>The world moves on.</b> Something reaches the scene before the day is out.' : `🌅 <b>The world moves on.</b> The day passes. Day ${S.scene.day} begins.`);
+        // a new World Front, if one is due, grows after the DM's reply (onGenerationEnded), so it never holds up the send
+    }
+    p.since = userTurns(); p.sig = paceSig(); p.snoozeTo = 0; dirty = true;
+    await saveStateQuietly();
+    if (autoSendOn()) await sendToDm(typed || (r === 1001 ? '⏩' : '🌍'));
+}
+
+/** After the DM's reply lands: if the scene has stalled long enough, ask. */
+async function maybePacePopup() {
+    if (!S || S.meta.paceOff || paceOpen || busy) return;
+    const chat = ctx().chat || [];
+    let last = null;
+    for (let i = chat.length - 1; i >= 0; i--) if (!isEngineNote(chat[i])) { last = chat[i]; break; }
+    if (!last || last.is_user || last.is_system || !isStoryMessage(last)) return;
+    if (S.pending.length || S.combat || S.meta.pace?.directive) return;
+    const n = paceTurns();
+    if (n < (S.meta.paceAt || PACE_AT) || userTurns() < (S.meta.pace.snoozeTo || 0)) return;
+    paceOpen = true;
+    try { await pacePopup(); } finally { paceOpen = false; }
 }
 
 // ---------------------------------------------------------------- events
@@ -3410,10 +3575,15 @@ async function onMessageReceived() {
     if (S && last && !last.is_user && !last.is_system && String(last.mes || '').trim()) {
         if (S.rolls.some((r) => r.fresh)) { for (const r of S.rolls) r.fresh = false; dirty = true; }
         if (S.rs && adoptProseAsks(last.mes)) dirty = true;
+        if (isStoryMessage(last)) {
+            if (paceConsumed()) dirty = true;
+            if (!S.meta.paceOff) paceTurns();
+        }
     }
     if (dirty && S) { stampMessage(last); changed = true; }
     if (changed) await ctx().saveChat();
     updateInjections();
+    if (S && last && !last.is_user && !last.is_system) setTimeout(() => { maybePacePopup().catch((e) => console.warn('[DM Engine] pacing', e)); }, 600);
 }
 
 function onGenerationEnded() {
@@ -3422,7 +3592,7 @@ function onGenerationEnded() {
 }
 
 // exposed for testing and power users
-globalThis.DMEngine = { rollOpening, pickBg, normBg, applyBackground, editBackgrounds, get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle };
+globalThis.DMEngine = { rollOpening, pickBg, normBg, applyBackground, editBackgrounds, get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle, worldMovesOn, pacePopup, maybePacePopup, paceTurns, paceSig, paceNowText, effDanger };
 
 jQuery(async () => {
     const c = ctx();
