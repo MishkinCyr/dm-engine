@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.16.1';
+const VERSION = '0.16.2';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -104,6 +104,7 @@ const MANEUVERS = {
 const MIND_RULES = [
     'MIND: Scars and Strain (the DM tracks them with dm_mind; they are part of the character, played with weight, never as a gimmick).',
     '- STRAIN 0-6. +1 for a hard moment: a Scar\'s trigger met, cruelty or humiliation, helplessness, a kill or a place that echoes the past. At 3+ she is frayed: disadvantage on Wisdom saves. At 6 she BREAKS: roll d4 (1 freeze, 2 rage, 3 flee, 4 dissociate), play it as a short episode, then Strain drops to 3.',
+    '- SCAR SAVES: when a Scar\'s trigger is met, ask for its Wisdom save with dm_check and a severity set by the scene: mild (a hint of it, nothing holds her, people she can trust are near) | moderate (a real echo) | severe (she is bound, caged, held down, examined or cornered) | extreme (it is as the cabal did it). The engine sets the DC (6, 10, 14 or 16, plus her Strain). Waking free among people who do not restrain her is not a trigger at all.',
     '- Strain falls by 1 after a long rest in safety with no flashback, after a scene of real comfort with someone she has come to trust, or after a victory over what was done to her.',
     '- MENDING: each Scar has a clock. +1 when she meets its trigger and comes through it, confides in someone who earned it, or makes a real free choice that breaks the old pattern. Full once: the Scar softens (its save DC drops by 4, its response eases); reset the clock. Full again: it heals into its strength.',
     '- Magic can calm an episode (Calm Emotions, Greater Restoration) but never moves a clock. Healing is a story. Show a Scar in small things far more often than in breaks.',
@@ -662,7 +663,9 @@ function swingText(r) {
         : `SWING (hidden d100 ${r.swing.roll}): SOMETHING GOES ${String(S.pc?.name || "the PC").toUpperCase()}'S WAY around this ${r.label} check, whatever its result. Pick what fits (a guard distracted, an extra find, an open window, a useful overheard word, a lucky break). It can soften a failure. Never say it was rolled.`;
 }
 const userTurns = () => (ctx().chat || []).filter((m) => m?.is_user).length;
-const SCAR_FAIL_NOTE = (name) => `SCAR SAVE FAILED: ${name}. Its response takes the wheel now: open this reply by narrating the PC doing it, as an action (the one time you write her actions), marked [${name}: failed save]. Don't soften it or leave it as a mood; the player has asked for this.`;
+// Scar save DC by how hard the scene hits: base + current Strain.
+const SCAR_SEV = { mild: 6, moderate: 10, severe: 14, extreme: 16 };
+const SCAR_FAIL_NOTE = (name) => `SCAR SAVE FAILED: ${name}. Its response takes the wheel now: open this reply by narrating the PC doing it, as an action (the one time you write her actions), marked [${name}: failed save]. Keep it to one or two sentences: what she does, not what it does to anyone else. If she touches, strikes or shoves a person, that is a roll (dm_check attack or dm_roll); never narrate an injury or a hit as done. Don't soften it or leave it as a mood.`;
 
 function normRollSheet(r) {
     const o = { abil: {}, saves: {}, skills: {}, tools: {}, init: 0, passive: {}, attacks: [], sneak: '', critMin: 20, elvenAccuracy: false, luckyRes: 'Lucky', autoAdv: [], autoDis: [], againstMe: [], ...(r || {}) };
@@ -760,7 +763,7 @@ function rollNamed(f) {
     if (!m) throw new Error(`Can't read "${f}". Write what it is and the dice, like "Guidance 1d4".`);
     const label = m[1].replace(/[:(\[]+$/, '').trim();
     const r = rollDice(m[2].replace(/[)\]]+$/, ''));
-    return { ...r, label: label || '(unnamed extra die: ask what it is)' };
+    return { ...r, label: label || (/^\s*\+?1d4\s*$/i.test(m[2]) ? '(unnamed d4, probably Guidance: ask)' : '(unnamed extra die: ask what it is)') };
 }
 
 /** Advantage and disadvantage from the sheet, the PC's state, the request and Lucky. Any of each cancel out. */
@@ -1715,7 +1718,7 @@ const TOOLS = [
                     properties: {
                         kind: { type: 'string', enum: ['check', 'save', 'attack', 'initiative'] }, name: { type: 'string' },
                         adv: { type: 'string', enum: ['advantage', 'disadvantage', 'none'] }, adv_why: { type: 'string' },
-                        dc: { type: 'integer' }, hidden_dc: { type: 'boolean' }, vs: { type: 'string' }, count: { type: 'integer' }, sneak: { type: 'boolean' }, reason: { type: 'string' },
+                        dc: { type: 'integer' }, severity: { type: 'string', enum: ['mild', 'moderate', 'severe', 'extreme'], description: 'For a Scar save only (name the Scar in reason): how hard the scene hits. The engine sets the DC to 6/10/14/16 + current Strain; leave dc out.' }, hidden_dc: { type: 'boolean' }, vs: { type: 'string' }, count: { type: 'integer' }, sneak: { type: 'boolean' }, reason: { type: 'string' },
                     },
                     required: ['kind'],
                 },
@@ -1728,6 +1731,13 @@ const TOOLS = [
             const out = []; const dup = [];
             for (const r of Array.isArray(a.rolls) ? a.rolls : []) {
                 const kind = r.kind || 'check';
+                if (r.severity && kind === 'save' && S.mind?.scars?.length) {
+                    if (!SCAR_SEV[r.severity]) throw new Error('severity is mild, moderate, severe or extreme.');
+                    const scar = S.mind.scars.find((x) => norm(r.reason || '').includes(norm(x.name)));
+                    const soft = scar?.stage === 'softened' ? 4 : 0;
+                    r.dc = Math.max(1, SCAR_SEV[r.severity] + (S.mind.strain || 0) - soft);
+                    r.reason = `${r.reason || ''} [${r.severity} trigger: DC ${r.dc}]`.trim();
+                }
                 const t = rollTarget(kind, kind === 'initiative' ? 'init' : r.name || '');
                 const already = S.pending.find((x) => !x.thisCall && x.kind === kind && norm(x.name) === norm(kind === 'initiative' ? 'Initiative' : t.label) && (x.dc ?? null) === (Number.isInteger(r.dc) ? r.dc : null));
                 if (already) { dup.push(pendingText(already)); continue; }
@@ -2265,7 +2275,7 @@ async function showRolls() {
     h += `<label class="dme-field dme-check"><input type="checkbox" data-o="autosend" ${autoSendOn() ? 'checked' : ''}><span>Send to the DM after rolling (no need to type "roll is in")</span></label>`;
     h += '<h4>Options</h4><div class="dme-row">';
     h += `<label class="dme-field dme-check"><input type="checkbox" data-o="lucky" ${luck ? '' : 'disabled'}><span>Spend a Luck Point: advantage (${luck} left)</span></label>`;
-    h += `<label class="dme-field"><span>Add to the roll (Guidance 1d4, a maneuver die…)</span><input class="text_pole" data-o="extra" placeholder="name it: Guidance 1d4"></label>`;
+    h += `<label class="dme-field"><span>Add to the roll (Guidance 1d4, a maneuver die…)</span><input class="text_pole" data-o="extra" list="dme-extras" placeholder="name it: Guidance 1d4"><datalist id="dme-extras"><option value="Guidance 1d4"><option value="Bless 1d4"><option value="Bane -1d4"><option value="Bardic Inspiration 1d6"></datalist></label>`;
     h += '</div><div class="dme-row">';
     h += `<label class="dme-field"><span>Add to damage (a maneuver die…)</span><input class="text_pole" data-o="dmgExtra" placeholder="name it: Precision 1d8"></label>`;
     h += `<label class="dme-field"><span>Sneak Attack dice spent on Cunning Strike</span><input class="text_pole dme-num" type="number" min="0" max="10" data-o="cs" value="0"></label>`;

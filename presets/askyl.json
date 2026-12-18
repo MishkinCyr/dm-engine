@@ -282,7 +282,7 @@
     "custom": {}
   },
   "mind": {
-    "strain": 3,
+    "strain": 2,
     "strainMax": 6,
     "breaks": [
       "Fight: feral, she attacks whoever is closest or reaching for her, friend or foe, in whatever form she's in, and doesn't stop at a disabling blow",
@@ -294,7 +294,7 @@
       {
         "name": "The Cages",
         "trigger": "Confinement: bars, chains, a locked door, a net, hands holding her down, a collar put on her by someone else, a wizard examining her, the smell of the lab (lye, hot copper). Also her trance (long rest) after a day when her Strain reached 3 or a Scar's trigger was met.",
-        "response": "Wisdom save DC 12 + Strain. On a failure she breaks out by any means: she attacks whoever stands between her and the way out, or changes into the wolf and flees. In trance: she relives the cages; the trance brings no relief (Strain doesn't fall that rest) and she surfaces with teeth or a blade bared.",
+        "response": "Wisdom save; ask with dm_check and a severity set by the scene (mild: free, nothing holds her, people she can trust near | moderate: a real echo | severe: bound, caged, held down or examined | extreme: as the cabal did it). The engine sets the DC from it plus her Strain. On a failure she breaks out by any means: she attacks whoever stands between her and the way out, or changes into the wolf and flees. In trance: she relives the cages; the trance brings no relief (Strain doesn't fall that rest) and she surfaces with teeth or a blade bared.",
         "mend": 0,
         "mendMax": 6,
         "stage": "raw",
@@ -303,7 +303,7 @@
       {
         "name": "The Last Howl",
         "trigger": "Someone she cares about hurt or in danger where she can't reach them; a wolf in pain; a scream like theirs.",
-        "response": "Wisdom save DC 13. On a failure she goes to them whatever it costs (no cover, no plan, no defence) or, if she can't reach them, she freezes and loses her next action.",
+        "response": "Wisdom save; ask with dm_check and a severity set by the scene (mild: free, nothing holds her, people she can trust near | moderate: a real echo | severe: bound, caged, held down or examined | extreme: as the cabal did it). The engine sets the DC from it plus her Strain. On a failure she goes to them whatever it costs (no cover, no plan, no defence) or, if she can't reach them, she freezes and loses her next action.",
         "mend": 0,
         "mendMax": 6,
         "stage": "raw",
@@ -312,7 +312,7 @@
       {
         "name": "The Howling",
         "trigger": "The names of her dead; a wolf's howl at night; seeing one of the cabal; her Strain reaching 3.",
-        "response": "Wisdom save DC 12 + Strain. On a failure she hears the pack (mourning, urging blood, sometimes right), and has disadvantage on Insight and Perception until the scene ends.",
+        "response": "Wisdom save; ask with dm_check and a severity set by the scene (mild: free, nothing holds her, people she can trust near | moderate: a real echo | severe: bound, caged, held down or examined | extreme: as the cabal did it). The engine sets the DC from it plus her Strain. On a failure she hears the pack (mourning, urging blood, sometimes right), and has disadvantage on Insight and Perception until the scene ends.",
         "mend": 0,
         "mendMax": 6,
         "stage": "raw",
@@ -321,7 +321,7 @@
       {
         "name": "Distrust of Kindness",
         "trigger": "Kindness she didn't pay for: a gift, praise, gentleness, help freely given.",
-        "response": "Wisdom save DC 13 to take it at face value. On a failure she treats it as a hook: she refuses it, tests it, or pays it back at once, and her Insight on that person is at disadvantage until the scene ends.",
+        "response": "Wisdom save (severity by the scene, as above) to take it at face value. On a failure she treats it as a hook: she refuses it, tests it, or pays it back at once, and her Insight on that person is at disadvantage until the scene ends.",
         "mend": 0,
         "mendMax": 6,
         "stage": "raw",
@@ -345,7 +345,7 @@
       ]
     },
     "ask": [
-      "Your one job from it: choose the cabal's magic as she smells it (the school its experiments used, plus one note under it that belongs to the leader alone) and record it with dm_truth, key \"Cabal: its scent\". If \"Rescue: who got her out\" says she was NOT freed (sold, taken, caged, hunted, or alone), she is still a captive or alone; the Chronicle's line that she has been taken out of the Tower's cages is only half true. Her opening is exactly what that row says: no safe exit, no friendly hand, and her blades where it puts them. Then run the Scene Check and narrate her waking exactly as \"Rescue: who got her out\" and \"Rescue: how it went\" say. Her rescuers act as their row says: what they want, how they treat her, what door out there is. Her wound and her hunger are real. She doesn't know the year: let someone tell her. Her Mind is raw (Strain 3): waking in a strange room with people standing over her is a likely trigger for The Cages; ask for its save before narrating her reaction. The cabal's names, aim and standing, how the pack was found, and the survivors are DM-only: they surface only through play. \"Tower: its first move\" happens as soon as the cabal knows she's gone: at once, or when they find out if \"Rescue: how it went\" says they don't know yet."
+      "Your one job from it: choose the cabal's magic as she smells it (the school its experiments used, plus one note under it that belongs to the leader alone) and record it with dm_truth, key \"Cabal: its scent\". If \"Rescue: who got her out\" says she was NOT freed (sold, taken, caged, hunted, or alone), she is still a captive or alone; the Chronicle's line that she has been taken out of the Tower's cages is only half true. Her opening is exactly what that row says: no safe exit, no friendly hand, and her blades where it puts them. Then narrate her waking exactly as \"Rescue: who got her out\" and \"Rescue: how it went\" say. Her rescuers act as their row says: what they want, how they treat her, what door out there is. Her wound and her hunger are real. She doesn't know the year: let someone tell her. Her Mind is raw (Strain 2). Waking free among people who are not restraining or examining her is NOT a Scar trigger: no save. Ask for a Scar save only if the rolled row has her held, bound, caged or examined (silver chains, straps, a cage), with severity set by the scene (severe if she is bound or caged). Do not run the Scene Check in this reply: the rolled opening is the scene. The cabal's names, aim and standing, how the pack was found, and the survivors are DM-only: they surface only through play. \"Tower: its first move\" happens as soon as the cabal knows she's gone: at once, or when they find out if \"Rescue: how it went\" says they don't know yet."
     ],
     "tables": [
       {
