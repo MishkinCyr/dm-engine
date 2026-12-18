@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.15.0';
+const VERSION = '0.16.0';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -346,6 +346,7 @@ function buildNowText() {
     L.push(`Day ${sc.day}, Watch ${sc.watch}/6 | ${sc.location || 'location unset'} (Danger ${sc.danger}) | Mode: ${sc.mode} | Chaos ${sc.chaos} | Tension ${sc.tension}${sc.moment && sc.moment !== 'none' ? ` | Moment: ${sc.moment} (set dm_scene moment "none" when it ends)` : ''}`);
     L.push(`Weapons drawn: ${sc.weapons || 'none'} | Renown ${sc.renown || 0} | Standing here ${sc.standing || 0}${sc.safety && sc.safety !== 'ordinary' ? ` | Safety here: ${sc.safety}` : ''}`);
     if (sc.mode === 'Wilderness' && sc.travel) L.push(`Travel: ${sc.travel}`);
+    { const mp = mapNowText(); if (mp) L.push(mp); }
     if (sc.encounter) L.push(`Encounter (built, not started): ${sc.encounter}`);
     const pc = S.pc;
     L.push(`${pc.name}: HP ${pc.hp}/${pc.hpMax}${pc.temp ? ` (+${pc.temp} temp)` : ''} | Conditions: ${pc.conditions.join(', ') || 'none'} | Exhaustion ${pc.exhaustion}${pc.hp <= 0 ? ` | Death saves ${pc.deathSaves.s}S/${pc.deathSaves.f}F` : ''}`);
@@ -979,7 +980,7 @@ function fromRanges(ranges, roll) {
 function buildEncounter(a = {}) {
     const tb = S.tables || {};
     const regions = tb.regions || {};
-    const reg = String(a.region || Object.keys(regions)[0] || '').toUpperCase();
+    const reg = String(a.region || regionFor() || Object.keys(regions)[0] || '').toUpperCase();
     const R = regions[reg] || null;
     const dg = Math.max(1, Math.min(5, Number(a.danger) || S.scene.danger || 3));
     const out = [];
@@ -1119,6 +1120,135 @@ function mergeBuild(cur, inc, correct) {
     }
     return { build: base, conflicts };
 }
+
+// ---------------------------------------------------------------- the map (0.16)
+// data/map-north.json: places as nodes (name, kind, region, danger, lore, x/y in miles from Waterdeep), roads and trails as links.
+// The party's position lives in scene.map = { path: [node ids], i, mi }: at path[i], and mi miles along the way to path[i+1].
+// The engine measures; the DM reads the position and the points passed, and narrates. Distances are estimates until checked against a map.
+
+let MAP = null;
+async function loadMap() {
+    try {
+        MAP = await (await fetch(new URL('./data/map-north.json', import.meta.url))).json();
+        MAP.adj = null;
+    } catch (e) { console.warn('[DM Engine] map failed to load', e); MAP = null; }
+}
+const mapKey = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’]/g, "'").trim().toLowerCase();
+const MAP_PACE = { slow: 8, normal: 12, fast: 16 };
+const MAP_SETTLED = new Set(['city', 'town', 'village', 'inn', 'fort', 'dwarfhold']);
+
+function mapFind(q) {
+    if (!MAP || !q) return null;
+    const k = mapKey(q);
+    const all = Object.entries(MAP.nodes);
+    const hit = all.find(([id]) => id === k) || all.find(([, v]) => mapKey(v.n) === k) || all.find(([, v]) => mapKey(v.n).startsWith(k)) || all.find(([, v]) => mapKey(v.n).includes(k));
+    return hit ? hit[0] : null;
+}
+const mapNode = (id) => MAP.nodes[id];
+function linkMi(l) { const a = MAP.nodes[l[0]]; const b = MAP.nodes[l[1]]; return l[4] ?? Math.max(1, Math.round(Math.hypot(a.x - b.x, a.y - b.y) * (MAP.meta.wind[l[2]] ?? 1.3))); }
+function mapAdj() {
+    if (MAP.adj) return MAP.adj;
+    const adj = {};
+    for (const l of MAP.links) {
+        const mi = linkMi(l);
+        (adj[l[0]] = adj[l[0]] || []).push({ to: l[1], mi, t: l[2], name: l[3] || '' });
+        (adj[l[1]] = adj[l[1]] || []).push({ to: l[0], mi, t: l[2], name: l[3] || '' });
+    }
+    return (MAP.adj = adj);
+}
+const segOf = (a, b) => { const e = mapAdj()[a]?.find((x) => x.to === b); return e ? { mi: e.mi, t: e.t, name: e.name } : null; };
+/** Shortest way along the roads and trails: a list of node ids, or null. */
+function mapPath(from, to) {
+    const adj = mapAdj();
+    const dist = { [from]: 0 }; const prev = {}; const todo = new Set([from]); const done = new Set();
+    while (todo.size) {
+        let u = null; for (const x of todo) if (u === null || dist[x] < dist[u]) u = x;
+        todo.delete(u); done.add(u);
+        if (u === to) break;
+        for (const e of adj[u] || []) {
+            if (done.has(e.to)) continue;
+            const nd = dist[u] + e.mi;
+            if (dist[e.to] === undefined || nd < dist[e.to]) { dist[e.to] = nd; prev[e.to] = u; todo.add(e.to); }
+        }
+    }
+    if (dist[to] === undefined) return null;
+    const path = [to]; while (path[0] !== from) path.unshift(prev[path[0]]);
+    return path;
+}
+const legDanger = (a, b) => Math.max(mapNode(a).danger, mapNode(b).danger);
+function tableFor(t) { return t === 'road' ? 'ROAD' : 'WILD'; }
+const compass = (dx, dy) => ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east'][Math.round(Math.atan2(dy, dx) / (Math.PI / 4) + 8) % 8];
+const round1 = (x) => Math.round(x * 10) / 10;
+
+/** Where the party is: { at } on a place, or { between: [a, b], mi, left, seg, dest }. */
+function mapPos() {
+    const m = S?.scene?.map;
+    if (!MAP || !m?.path?.length) return null;
+    if (!m.mi || m.i >= m.path.length - 1) return { at: m.path[Math.min(m.i, m.path.length - 1)], dest: m.path[m.path.length - 1] };
+    const a = m.path[m.i]; const b = m.path[m.i + 1]; const seg = segOf(a, b);
+    return { between: [a, b], mi: m.mi, left: round1(seg.mi - m.mi), seg, dest: m.path[m.path.length - 1] };
+}
+function mapNowText() {
+    const p = mapPos();
+    if (!p) return '';
+    if (p.at) {
+        const nd = mapNode(p.at);
+        const nxt = S.scene.map.path[S.scene.map.i + 1];
+        return `MAP: at ${nd.n} (${nd.kind}, ${nd.region}). ${nd.lore}${nxt ? ` Bound for ${mapNode(S.scene.map.path.at(-1)).n}: next point ${mapNode(nxt).n}, ${segOf(p.at, nxt).mi} mi.` : ''}`;
+    }
+    const [a, b] = p.between;
+    return `MAP: ${round1(p.mi)} mi along ${p.seg.name || p.seg.t} from ${mapNode(a).n} toward ${mapNode(b).n} (${p.left} mi to go${p.dest !== b ? `; bound for ${mapNode(p.dest).n}` : ''}), ${p.seg.t} terrain.`;
+}
+/** Put the party on a place (clears any route). */
+function mapSet(id) {
+    S.scene.map = { path: [id], i: 0, mi: 0 };
+    mapApplyScene();
+}
+/** The scene's place, danger, mode and table column follow the position. */
+function mapApplyScene() {
+    const p = mapPos(); if (!p) return;
+    const sc = S.scene;
+    delete sc.safety;
+    if (p.at) {
+        const nd = mapNode(p.at);
+        sc.location = `${nd.n}, ${nd.region}`;
+        sc.danger = nd.danger;
+        sc.mode = MAP_SETTLED.has(nd.kind) ? 'Settlement' : 'Wilderness';
+        sc.region = MAP_SETTLED.has(nd.kind) ? 'CITY' : 'WILD';
+    } else {
+        const [a, b] = p.between;
+        sc.location = `${p.seg.name || `the ${p.seg.t}`} between ${mapNode(a).n} and ${mapNode(b).n}`;
+        sc.danger = legDanger(a, b);
+        sc.mode = 'Wilderness';
+        sc.region = tableFor(p.seg.t);
+    }
+}
+/** Walk the route by watches and/or miles. Returns what was covered and every point passed, in order. */
+function mapAdvance({ watches, miles, pace }) {
+    const m = S.scene.map;
+    const per = MAP_PACE[pace] || 12;
+    let wLeft = watches ?? Infinity; let mLeft = miles ?? Infinity;
+    let used = 0; let covered = 0; const passed = []; const legs = [];
+    while (m.i < m.path.length - 1 && wLeft > 1e-9 && mLeft > 1e-9) {
+        const a = m.path[m.i]; const b = m.path[m.i + 1];
+        const sg = segOf(a, b); const sp = per * (MAP.meta.speed[sg.t] ?? 1);
+        const step = Math.min(sg.mi - m.mi, wLeft * sp, mLeft);
+        if (!legs.length || legs.at(-1).a !== a) legs.push({ a, b, t: sg.t, name: sg.name, from: m.mi, to: m.mi + step });
+        else legs.at(-1).to = m.mi + step;
+        m.mi += step; covered += step; used += step / sp; wLeft -= step / sp; mLeft -= step;
+        if (m.mi >= sg.mi - 1e-6) { m.i += 1; m.mi = 0; passed.push(m.path[m.i]); }
+    }
+    return { used, covered, passed, legs, arrived: m.i >= m.path.length - 1 };
+}
+function routeLines(path, pace) {
+    const per = MAP_PACE[pace] || 12; let tot = 0; let watches = 0; const out = [];
+    for (let i = 0; i < path.length - 1; i++) {
+        const sg = segOf(path[i], path[i + 1]); tot += sg.mi; watches += sg.mi / (per * (MAP.meta.speed[sg.t] ?? 1));
+        out.push(`${mapNode(path[i]).n} → ${mapNode(path[i + 1]).n}: ${sg.mi} mi ${sg.name || sg.t} (${sg.t}), Danger ${legDanger(path[i], path[i + 1])} | running ${tot} mi | ${mapNode(path[i + 1]).lore}`);
+    }
+    return { out, tot, watches };
+}
+const mapNeeds = () => { if (!MAP) throw new Error('The map did not load (data/map-north.json). Reload the page.'); };
 
 // ---------------------------------------------------------------- tools (called by the DM)
 
@@ -1675,6 +1805,67 @@ const TOOLS = [
             }
             ledger(`Encounter check ×${n}: no encounter; Tension ${sc.tension}`);
             return `${lines.join('\n')}\nNo encounter. Tension now ${sc.tension}. Record the time with dm_scene watch.`;
+        },
+    },
+    {
+        name: 'dm_map',
+        displayName: 'Map',
+        description: 'The engine\'s map of the Sword Coast, the North, the Silver Marches, the Sword Mountains and Icewind Dale: places, roads and trails with distances. It tracks where the party is, so never invent a distance, a road or a stop between places: ask the map. action where: the position now, and the places within radius miles (default 40) with direction, distance and lore. action set: put the party on a place (place). action route: the whole way from the current place (or from) to a place (to): every point passed, miles, terrain, Danger and watches at a pace (slow 8 | normal 12 | fast 16 miles per watch, difficult terrain halves). action travel: walk the route toward to (keep going on the current route if omitted) for watches or miles at a pace; returns every point passed in order, where the party now is, the Danger and table column for the stretch, and how many watches to record with dm_scene and check with dm_encounter. Changing position sets the scene\'s location, Danger, mode and region itself. Distances are estimates (the map notes how sure each place is); places listed as "unplaced" exist but have no spot yet: put them where the story needs them without contradicting the map.',
+        properties: {
+            action: { type: 'string', enum: ['where', 'set', 'route', 'travel'] }, place: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' },
+            watches: { type: 'number' }, miles: { type: 'number' }, pace: { type: 'string', enum: ['slow', 'normal', 'fast'] }, radius: { type: 'number' },
+        },
+        required: ['action'],
+        action: (a) => {
+            needState(); mapNeeds();
+            const sc = S.scene;
+            const need = (q, what) => { const id = mapFind(q); if (!id) throw new Error(`No place called "${q}" on the map (${what}). Unplaced places can't be routed to; use dm_scene location for them.`); return id; };
+            if (a.action === 'set') {
+                const id = need(a.place || a.to, 'place');
+                mapSet(id); ledger(`Map: the party is at ${mapNode(id).n}`);
+                return `${mapNowText()}\nScene set: ${sc.location}, Danger ${sc.danger}, ${sc.mode}.`;
+            }
+            if (a.action === 'where') {
+                const p = mapPos();
+                if (!p) return 'The party has no place on the map yet. Call dm_map set with where they are.';
+                const here = p.at ? mapNode(p.at) : (() => { const [x, y] = p.between.map(mapNode); const f = p.mi / p.seg.mi; return { x: x.x + (y.x - x.x) * f, y: x.y + (y.y - x.y) * f, region: x.region }; })();
+                const r = Math.max(5, Number(a.radius) || 40);
+                const near = Object.entries(MAP.nodes).filter(([id]) => id !== p.at).map(([id, v]) => ({ id, v, d: Math.hypot(v.x - here.x, v.y - here.y) })).filter((x) => x.d <= r).sort((x, y) => x.d - y.d);
+                const lines = near.map((x) => `- ${x.v.n} (${x.v.kind}): about ${Math.round(x.d)} mi ${compass(x.v.x - here.x, x.v.y - here.y)}. ${x.v.lore}`);
+                const unp = (MAP.unplaced || []).filter((u) => u[2] === here.region).map((u) => `${u[0]} (${u[1]})`);
+                return `${mapNowText()}\nWithin ${r} mi:\n${lines.join('\n') || '- nothing on the map'}${unp.length ? `\nUnplaced in ${here.region} (exist, no spot yet): ${unp.join(', ')}` : ''}`;
+            }
+            const from = a.from ? need(a.from, 'from') : (mapPos()?.at || (mapPos() ? S.scene.map.path[S.scene.map.i] : null));
+            if (a.action === 'route') {
+                const to = need(a.to, 'to');
+                if (!from) throw new Error('No starting place: give from, or set the party on the map first.');
+                const path = mapPath(from, to);
+                if (!path) throw new Error(`No road or trail joins ${mapNode(from).n} and ${mapNode(to).n} on the map (a sea crossing, a pass with no road, or an unplaced stretch). Decide it by the story.`);
+                const r = routeLines(path, a.pace);
+                return `ROUTE ${mapNode(from).n} → ${mapNode(to).n}: ${r.tot} mi, about ${round1(r.watches)} watches at ${a.pace || 'normal'} pace (${round1(r.watches / 2)} days at the two safe travel watches a day; more watches a day need the CON saves).\n${r.out.join('\n')}\nDistances are estimates.`;
+            }
+            if (a.action === 'travel') {
+                if (a.to) {
+                    const to = need(a.to, 'to');
+                    const cur = sc.map;
+                    if (!cur?.path?.length) { if (!from) throw new Error('The party has no place on the map yet. Call dm_map set first.'); }
+                    const here = cur?.path?.length ? (mapPos().at || null) : from;
+                    if (!here) throw new Error('The party is between places: continue the current route with dm_map travel (no "to"), or set a place first.');
+                    const path = mapPath(here, to);
+                    if (!path) throw new Error(`No road or trail joins ${mapNode(here).n} and ${mapNode(to).n} on the map. Decide it by the story.`);
+                    sc.map = { path, i: 0, mi: 0 };
+                }
+                const m = sc.map;
+                if (!m?.path?.length || m.i >= m.path.length - 1) throw new Error('No route to follow: give "to".');
+                if (!(a.watches > 0) && !(a.miles > 0)) throw new Error('Give watches or miles to travel.');
+                const r = mapAdvance({ watches: a.watches > 0 ? a.watches : undefined, miles: a.miles > 0 ? a.miles : undefined, pace: a.pace });
+                mapApplyScene();
+                const w = Math.max(1, Math.ceil(r.used - 1e-6));
+                const legsTxt = r.legs.map((l) => `${mapNode(l.a).n} → ${mapNode(l.b).n} (${l.name || l.t}, ${l.t}) ${round1(l.from)}-${round1(l.to)} mi of ${segOf(l.a, l.b).mi}`).join('; ');
+                ledger(`Map: travelled ${round1(r.covered)} mi (${w} watches); now ${sc.location}`);
+                return `TRAVELLED ${round1(r.covered)} mi in about ${round1(r.used)} watches (${a.pace || 'normal'} pace): ${legsTxt}.\nPoints passed, in order: ${r.passed.length ? r.passed.map((id) => `${mapNode(id).n} (${mapNode(id).lore})`).join(' | ') : 'none (between two places the whole way)'}.\n${mapNowText()}\n${r.arrived ? 'ARRIVED.' : `Still bound for ${mapNode(m.path.at(-1)).n}.`}\nNOW RECORD THE TIME: dm_scene watch +${w}, then dm_encounter check (watches: ${w}, region: ${sc.region}, danger: ${sc.danger}); the encounter, if any, lands in the watch the check names. The scene is now ${sc.location} (Danger ${sc.danger}, ${sc.mode}).`;
+            }
+            throw new Error('Unknown action.');
         },
     },
 ];
@@ -3592,12 +3783,13 @@ function onGenerationEnded() {
 }
 
 // exposed for testing and power users
-globalThis.DMEngine = { rollOpening, pickBg, normBg, applyBackground, editBackgrounds, get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle, worldMovesOn, pacePopup, maybePacePopup, paceTurns, paceSig, paceNowText, effDanger };
+globalThis.DMEngine = { rollOpening, pickBg, normBg, applyBackground, editBackgrounds, get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle, worldMovesOn, mapFind, mapPath, mapPos, mapNowText, pacePopup, maybePacePopup, paceTurns, paceSig, paceNowText, effDanger };
 
 jQuery(async () => {
     const c = ctx();
     const ev = c.eventTypes || c.event_types;
     await loadLibrary();
+    await loadMap();
     registerTools();
     registerCommands();
     addMenuButton();
