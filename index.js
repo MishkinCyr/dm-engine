@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.16.0';
+const VERSION = '0.16.1';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -3060,11 +3060,12 @@ function pickRow(rows, roll) {
 // text, sub {die, rows} (rolled and appended), site (remembered for later rows' {site}),
 // location (may hold {site}), danger, dangerAdd, hp, exhaustion, conditions [],
 // injury (replaces the preset's placeholder raid wound), gear [{items, where}], clocks [{name, set|add}], rescuers (later rows use their rescue variant),
-// rescue {text, location, gearWhere}.
+// rescue {text, location, gearWhere}, skipTables [keys] (later tables not rolled: the row covers them), intro (replaces the preset's playerKnows.intro).
 function rollOpening(op) {
     const lines = [];
-    const st = { site: '', rescue: false };
+    const st = { site: '', rescue: false, skip: [], intro: '' };
     for (const t of op.tables || []) {
+        if (st.skip.includes(t.key)) continue;
         const roll = d(t.die);
         const row = pickRow(t.rows, roll);
         if (!row) continue;
@@ -3081,6 +3082,8 @@ function rollOpening(op) {
         S.truths.push({ key: t.key, text: `${text} [${tag}]`, day: S.scene.day });
         lines.push(`${t.key}: ${text}`);
         if (r.rescuers) st.rescue = true;
+        if (r.skipTables) st.skip.push(...r.skipTables);
+        if (r.intro) st.intro = r.intro;
         if (r.site) st.site = r.site;
         if (r.location) S.scene.location = r.location.replace('{site}', st.site || 'where her captors keep her');
         if (r.danger) S.scene.danger = r.danger;
@@ -3100,7 +3103,7 @@ function rollOpening(op) {
             for (const g of op.heldGear || []) { const it = S.items.find((i) => norm(i.name) === norm(g)); if (it) it.where = r.gearWhere; }
         }
     }
-    S.meta.opening = { pending: true, lines: [...(op.ask || []), `Where she wakes: ${S.scene.location} (Danger ${S.scene.danger}). Her held gear is already where the result puts it.`, 'The results above are recorded as Truths (DM only). Reveal them only through play.'] };
+    S.meta.opening = { pending: true, intro: st.intro, lines: [...(op.ask || []), `Where she wakes: ${S.scene.location} (Danger ${S.scene.danger}). Her held gear is already where the result puts it.`, 'The results above are recorded as Truths (DM only). Reveal them only through play.'] };
     ledger(`${op.title || 'Opening'} rolled by the engine`);
 }
 
@@ -3116,7 +3119,8 @@ async function startCampaign(obj, label) {
     await postNote(`🆕 <b>Campaign started</b> — ${esc(S.meta.label || S.pc.name)}. By the chat box: 🎲 rolls your dice (it glows when the DM asks for a roll), and the d20 opens the DM Engine menu: sheet, spells, people, world and the rest.`);
     const op = obj.opening;
     if (op?.playerKnows) {
-        const lines = [op.playerKnows.intro ? esc(op.playerKnows.intro) : ''];
+        const intro = S.meta.opening?.intro || op.playerKnows.intro;
+        const lines = [intro ? esc(intro) : ''];
         for (const k of op.playerKnows.truths || []) { const t = S.truths.find((x) => x.key === k); if (t) lines.push(`<b>${esc(k.replace(/^[^:]+:\s*/, ''))}:</b> ${esc(t.text.replace(/\s*\[d[^\]]*\]$/, ''))}`); }
         await postNote(`📜 <b>What ${esc(S.pc.name)} knows as she wakes</b><br>${lines.filter(Boolean).join('<br>')}`);
     }

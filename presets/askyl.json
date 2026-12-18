@@ -345,12 +345,12 @@
       ]
     },
     "ask": [
-      "Your one job from it: choose the cabal's magic as she smells it (the school its experiments used, plus one note under it that belongs to the leader alone) and record it with dm_truth, key \"Cabal: its scent\". Then run the Scene Check and narrate her waking exactly as \"Rescue: who got her out\" and \"Rescue: how it went\" say. Her rescuers act as their row says: what they want, how they treat her, what door out there is. Her wound and her hunger are real. She doesn't know the year: let someone tell her. Her Mind is raw (Strain 3): waking in a strange room with people standing over her is a likely trigger for The Cages; ask for its save before narrating her reaction. The cabal's names, aim and standing, how the pack was found, and the survivors are DM-only: they surface only through play. \"Tower: its first move\" happens as soon as the cabal knows she's gone: at once, or when they find out if \"Rescue: how it went\" says they don't know yet."
+      "Your one job from it: choose the cabal's magic as she smells it (the school its experiments used, plus one note under it that belongs to the leader alone) and record it with dm_truth, key \"Cabal: its scent\". If \"Rescue: who got her out\" says she was NOT freed (sold, taken, caged, hunted, or alone), she is still a captive or alone; the Chronicle's line that she has been taken out of the Tower's cages is only half true. Her opening is exactly what that row says: no safe exit, no friendly hand, and her blades where it puts them. Then run the Scene Check and narrate her waking exactly as \"Rescue: who got her out\" and \"Rescue: how it went\" say. Her rescuers act as their row says: what they want, how they treat her, what door out there is. Her wound and her hunger are real. She doesn't know the year: let someone tell her. Her Mind is raw (Strain 3): waking in a strange room with people standing over her is a likely trigger for The Cages; ask for its save before narrating her reaction. The cabal's names, aim and standing, how the pack was found, and the survivors are DM-only: they surface only through play. \"Tower: its first move\" happens as soon as the cabal knows she's gone: at once, or when they find out if \"Rescue: how it went\" says they don't know yet."
     ],
     "tables": [
       {
         "key": "Rescue: who got her out",
-        "die": 12,
+        "die": 20,
         "rows": {
           "1": {
             "site": "a Harper safehouse in Neverwinter",
@@ -426,12 +426,228 @@
             "location": "A guarded room in an Alliance waystation fort on the High Road",
             "danger": 2,
             "text": "THE LORDS' ALLIANCE AND THE HARPERS, TOGETHER (official, political). A joint team under Captain Dagny Holt of the Alliance and the Harper Sefton Ware. Why: a formal inquiry that someone finally signed. Want: a witness, documented, protected, and kept for the council; politics decide when. Talkers: yes, in reports. Door out: none on paper; in practice, an elf who can become a wolf isn't easy to keep."
+          },
+          "13": {
+            "site": "a dwarven wagon train on the road east to Mithral Hall",
+            "location": "A padded dwarven wagon rolling east toward Mithral Hall, warm furs and a smell of coal-smoke",
+            "danger": 2,
+            "skipTables": [
+              "Rescue: her blades"
+            ],
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Blue mantle"
+                ],
+                "where": "carried"
+              }
+            ],
+            "intro": "She is out, and for once the people who got her are plainly glad. The air smells of coal-smoke and hot iron, and there is a stout dwarf's voice she half-remembers. Her blades are beside her.",
+            "text": "AMAZING: A MASTER SMITH OF MITHRAL HALL (warm, a little awed). Brenna Ironvein, her old forge-teacher, now three centuries old and never done asking after the white-wolf apprentice. Why: a miner's story of an elf with ice-blue eyes in a Luskan crate, and Brenna spent her hoard on a fixer and a war-band. Want: nothing. She wants her back, fed and sitting at a forge. Talkers: no. Door out: free, and the Halls are hers for life. Her blades and mantle came back with her."
+          },
+          "14": {
+            "site": "a lythari den in the Neverwinter Wood",
+            "location": "A den under a root-ball in the Neverwinter Wood, wolves asleep around her in a pile",
+            "danger": 2,
+            "text": "AMAZING: KIN (wary, tender). Five lythari of the High Forest under the pack-mother Sorrel Wynd, strangers, none of them the Lurkwood's. Why: a young scout heard the old pack-call from the Host Tower's walls, in a dialect none of them know. Want: her, as kin; her story, as history; a place at their den. Talkers: among themselves. Door out: free; they will follow her at a distance if she goes."
+          },
+          "15": {
+            "site": "a slaver's caravan on the High Road south of Luskan",
+            "location": "An iron cage on a slaver's wagon rolling south on the High Road",
+            "danger": 3,
+            "conditions": [
+              "Caged",
+              "Shackled (iron, a hedge-mage's lock)"
+            ],
+            "hp": 16,
+            "exhaustion": 1,
+            "clocks": [
+              {
+                "name": "The Tower's Hunt",
+                "set": 1
+              }
+            ],
+            "skipTables": [
+              "Rescue: how it went",
+              "Rescue: her blades"
+            ],
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Blue mantle"
+                ],
+                "where": "the slaver's strongbox, under the driver's seat"
+              }
+            ],
+            "intro": "She is not free. The cage has changed and nothing else has: iron bars, a wagon, a stranger laughing, and nobody will tell her what year it is. The cabal sold her. Her blades and mantle are in the slaver's strongbox.",
+            "text": "BRUTAL: SOLD, NOT SAVED. When the Tower's masters moved the work, a broker sold 'the white wolf' with the last of the cages' stock. Buyer: Haskell Marne, a slaver working caravans south to the arenas of Amn. Why: she's a curiosity that bites. Want: coin, at the next market. Talkers: to buyers. Door out: break out of a locked iron cage (six guards, a drover, a hedge-mage who checks the chains each dusk), or be bought by someone better or worse."
+          },
+          "16": {
+            "site": "a cellar under a tannery in Luskan",
+            "location": "A cellar infirmary under a tannery in Luskan, a bed with leather straps and the smell of lime",
+            "danger": 3,
+            "conditions": [
+              "Strapped down (leather, padded, her wrists raw)"
+            ],
+            "hp": 14,
+            "exhaustion": 1,
+            "clocks": [
+              {
+                "name": "The Tower's Hunt",
+                "set": 2
+              }
+            ],
+            "skipTables": [
+              "Rescue: how it went",
+              "Rescue: her blades"
+            ],
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Blue mantle"
+                ],
+                "where": "Dorra Quint's locked cabinet, upstairs"
+              }
+            ],
+            "intro": "She is not free. Straps, a lamp, a quiet voice that says she's safe and takes notes while it says it. The cabal's lye smell is gone; this place smells of lime and tannery. Her blades are not here.",
+            "text": "BRUTAL: ANOTHER BUYER, A GENTLER KNIFE (cold, polite). Dorra Quint of the Zhentarim, who bought the cabal's notes and then took the specimen they hadn't priced. Why: a client wants spell-eating blood. Want: the Accident, studied thoroughly by a physician called Ilvaro Teague, who is kinder than the cabal and more careful. Talkers: no. Door out: be useful, or be gone. The cabal wants her back and doesn't know where she is."
+          },
+          "17": {
+            "site": "a hunters' lodge in the Neverwinter Wood",
+            "location": "A silver-chained cot in a hunters' lodge in the Neverwinter Wood, a stake already set in the yard outside the window",
+            "danger": 3,
+            "conditions": [
+              "Silvered chains (she can't change shape; disadvantage on STR and DEX checks)"
+            ],
+            "hp": 18,
+            "exhaustion": 1,
+            "clocks": [
+              {
+                "name": "The Tower's Hunt",
+                "set": 1
+              }
+            ],
+            "skipTables": [
+              "Rescue: how it went",
+              "Rescue: her blades"
+            ],
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Blue mantle"
+                ],
+                "where": "the hunters' trophy wall in the lodge's main hall"
+              }
+            ],
+            "intro": "She is not free. Silver chains, a lodge full of men who pray over her, a stake in the yard. They think she is a monster. It is nearly dark again.",
+            "text": "BRUTAL: WOLF-HUNTERS (zealous). The Ashen Hunt, eleven under Gaspar Thorne, who kill werewolves. They took her out of a Tower contract as a 'bounty crate' and have decided her teeth are proof. Why: coin and creed. Want: to burn her at dawn tomorrow. Talkers: sermons. Door out: convince Thorne she is not a werewolf (they are wrong about what she is: Persuasion, Insight or Arcana, DC 22), or get out of silver chains."
+          },
+          "18": {
+            "site": "a hag's hut in the fens of the Neverwinter Wood",
+            "location": "A bed of moss in a hag's hut in the Neverwinter Wood, a kettle that doesn't stop boiling",
+            "danger": 4,
+            "conditions": [
+              "Hag's mark (a year-and-a-day bargain: she cannot lie to the hag, and the hag always knows roughly where she is)"
+            ],
+            "hp": 30,
+            "exhaustion": 0,
+            "clocks": [
+              {
+                "name": "The Tower's Hunt",
+                "set": 0
+              }
+            ],
+            "skipTables": [
+              "Rescue: how it went",
+              "Rescue: her blades"
+            ],
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Blue mantle"
+                ],
+                "where": "on the hag's shelf, among other people's things"
+              }
+            ],
+            "intro": "She is out, and there is a kettle, a mark on the back of her hand, and an old woman who knows her name. She doesn't remember agreeing to anything. The hag says she did.",
+            "text": "BRUTAL: A BARGAIN SHE DOESN'T REMEMBER (patient, delighted). Old Mother Thistle, a hag of the fens, who has collected the pack's names for decades. Why: she heard the last of them howl. Want: a year and a day of Askyl's service and one small thing she'll name later. The price was agreed while Askyl was half-conscious; the mark is on her hand. Talkers: she loves to. Door out: fulfil it, or break it (a hag's mark bends to cleverness, not strength)."
+          },
+          "19": {
+            "site": "a fighting pit under a captain's tavern in Luskan",
+            "location": "A pit-fighter's cell under a Luskan captain's tavern, crowd noise coming through the floor",
+            "danger": 4,
+            "conditions": [
+              "Caged"
+            ],
+            "hp": 20,
+            "exhaustion": 1,
+            "clocks": [
+              {
+                "name": "The Tower's Hunt",
+                "set": 2
+              }
+            ],
+            "skipTables": [
+              "Rescue: how it went",
+              "Rescue: her blades"
+            ],
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Blue mantle"
+                ],
+                "where": "the pit-master's wall, prizes for whoever beats her"
+              }
+            ],
+            "intro": "She is not free. Sand on the floor, a crowd through the planks, a man shouting her a name she didn't give. Someone sold the rescue. There are two Harpers in the next cell, and they don't look at her.",
+            "text": "BRUTAL: A CAPTAIN'S PIT (loud, cheerful, cruel). Captain Merrow Vask of Luskan, who owns a fighting pit under his tavern. A Harper cell came for her; one of them sold the plan to Vask for a boat out. Why: a fighter who bites draws crowds. Want: blood sport, three fights, rigged. Talkers: the whole tavern. Door out: win her freedom in the pit (he won't honour it), break out, or buy a way out; the Harpers who tried are in the next cell."
+          },
+          "20": {
+            "site": "a rocky shore south of Luskan",
+            "location": "A rocky shore south of Luskan at low tide, grey dawn, nobody in sight",
+            "danger": 3,
+            "hp": 8,
+            "exhaustion": 2,
+            "clocks": [
+              {
+                "name": "The Tower's Hunt",
+                "set": 3
+              }
+            ],
+            "skipTables": [
+              "Rescue: how it went",
+              "Rescue: her blades"
+            ],
+            "gear": [
+              {
+                "items": [
+                  "Scimitar +1",
+                  "Shortsword +1",
+                  "Blue mantle"
+                ],
+                "where": "Host Tower, the cabal's trophy shelf"
+              }
+            ],
+            "intro": "She is out, and no one brought her. Wet stone, cold wind, the sea. She has the clothes she was held in and a silver amulet that hides her. Nothing else.",
+            "text": "BRUTAL: NOBODY. No rescue. A wizard's apprentice dropped his keys running from the cabal's feud, and she crawled out through the flooded undercroft alone, half-dead. Nobody holds her; nobody helps her. The Tower doesn't yet know which way she went."
           }
         }
       },
       {
         "key": "Rescue: how it went",
-        "die": 8,
+        "die": 12,
         "rows": {
           "1": {
             "hp": 30,
@@ -525,6 +741,51 @@
               }
             ],
             "text": "THEY TOOK HER MID-EXPERIMENT. Pulled off the table, half-drugged, her reservoir drained. She remembers little of the escape. The cabal knows she's out; they were in the room."
+          },
+          "9": {
+            "hp": 40,
+            "clocks": [
+              {
+                "name": "The Tower's Hunt",
+                "set": 0
+              }
+            ],
+            "text": "SMOOTH AND KIND. A healer waited with broth and a clean bed, nobody was hurt, and the way out was planned to the last turn. The cabal doesn't know yet."
+          },
+          "10": {
+            "hp": 22,
+            "clocks": [
+              {
+                "name": "The Tower's Hunt",
+                "set": 2
+              },
+              {
+                "name": "The Eighty Years",
+                "add": 1
+              }
+            ],
+            "text": "A MARTYR. The rescuers' leader died carrying her out, shielding her with their body. The cabal knows who died; her rescuers' side is grieving, and someone will blame her."
+          },
+          "11": {
+            "hp": 10,
+            "exhaustion": 1,
+            "clocks": [
+              {
+                "name": "The Tower's Hunt",
+                "set": 4
+              }
+            ],
+            "text": "THEY WERE WAITING. The cabal had a diviner on the stairs and an ambush at the quay. She was run down and cut, and her rescuers scattered. The cabal knows exactly who helped, and where she went."
+          },
+          "12": {
+            "hp": 24,
+            "clocks": [
+              {
+                "name": "The Tower's Hunt",
+                "set": 3
+              }
+            ],
+            "text": "A TRACE LEFT BEHIND. She carries something the rescuers don't know about (a tag sewn into the hem, a brand under the amulet's chain) and the cabal can find her by it until someone finds it. DM: she is not told; the Hunt moves faster until it's found."
           }
         }
       },
