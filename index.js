@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.17.0';
+const VERSION = '0.18.0';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -307,7 +307,9 @@ function buildWorldText() {
     if (!people.length) L.push('none yet');
     for (const [n, p] of people) {
         L.push(`${n}${p.companion ? ' (companion)' : ''} — ${p.attitude || 'unknown'}${p.bond ? ` — Bond ${p.bond}/5` : ''}${p.wants ? ` — wants: ${p.wants}` : ''}${p.notes ? ` — ${p.notes}` : ''}${p.build ? ` — BUILD: ${buildLine(p.build)}` : ''}${p.lastSeen ? ` — last seen Day ${p.lastSeen}` : ''}`);
+        const al = attLine(n, p.att); if (al) L.push(`  ATTRACTION (hidden): ${al}`);
     }
+    L.push(ATT_RULES);
     L.push('');
     L.push('WORLD FRONTS (run by the engine; you push them only by the PC\'s deeds)');
     if (!activeFronts().length) L.push('none active yet');
@@ -358,6 +360,8 @@ function buildNowText() {
     if (S.mind.scars.length || S.mind.strain) L.push(`Mind: Strain ${S.mind.strain}/${S.mind.strainMax}${S.mind.strain >= S.mind.strainMax ? ' (BREAK)' : S.mind.strain >= 3 ? ' (frayed)' : ''} | Scars: ${S.mind.scars.map(fmtScar).join(', ') || 'none'}`);
     const present = Object.entries(S.people).filter(([, p]) => p.present && !p.companion);
     if (present.length) L.push(`Present: ${present.map(([n, p]) => `${n} (${p.attitude || '?'}${p.hp !== undefined && p.hpMax ? `, HP ${p.hp}/${p.hpMax}` : ''})`).join(', ')}`);
+    const attHere = present.map(([n, p]) => attLine(n, p.att)).filter(Boolean);
+    if (attHere.length) L.push(`ATTRACTION here (hidden, engine-rolled; play it exactly, never mirror the player): ${attHere.join(' | ')}`);
     for (const [n, p] of Object.entries(S.people).filter(([, p]) => p.companion)) {
         L.push(`Companion ${n}: HP ${p.hp ?? '?'}/${p.hpMax ?? '?'} | ${p.present ? 'present' : 'not present'}${p.mood ? ` | mood: ${p.mood}` : ''}${p.position ? ` | ${p.position}` : ''}`);
     }
@@ -1526,7 +1530,7 @@ const TOOLS = [
     {
         name: 'dm_person',
         displayName: 'People',
-        description: 'Add or update a person the PC has met (or a companion). Set attitude (Hostile, Unfriendly, Indifferent, Friendly, Helpful), bond_change (+1/-1, 0-5), wants, notes, knows (what they have learned about the PC or her business: it is added to their notes, and they use it), present (true when in the scene, false when they leave), mood/position for companions. build: their numbers, recorded the first time anything needs one (a contest, a lie, a fight): cr fills AC, HP, init, attack, saves and Perception from the stat table; add the skills you use (Insight, Deception, Stealth...). Once recorded, a number never changes unless correct_build is true. Call when someone new is met, attitudes shift, or people arrive or leave.',
+        description: 'Add or update a person the PC has met (or a companion). Set attitude (Hostile, Unfriendly, Indifferent, Friendly, Helpful), bond_change (+1/-1, 0-5), wants, notes, knows (what they have learned about the PC or her business: it is added to their notes, and they use it), present (true when in the scene, false when they leave), mood/position for companions. build: their numbers, recorded the first time anything needs one (a contest, a lie, a fight): cr fills AC, HP, init, attack, saves and Perception from the stat table; add the skills you use (Insight, Deception, Stealth...). Once recorded, a number never changes unless correct_build is true. Call when someone new is met, attitudes shift, or people arrive or leave. The first time anyone is met the engine rolls their hidden attraction to the PC (returned to you only); pass no_attraction true for anyone under 18 or childlike, a beast or the mindless. attraction_event reports what just happened between them and the PC (time: a real scene together; shared_risk; kindness: she was kind to them or they shared a moment; saw_her_power: they saw her fight, work magic or excel; flirt: she flirted or made a move; intimacy: a kiss or a night, freely; cruelty; slight: she embarrassed, dismissed or ignored them; absence: long apart; rival: they see someone else in her life; betrayal): the engine moves their meter. Report events as they happen; never to steer a romance.',
         properties: {
             name: { type: 'string' }, attitude: { type: 'string' }, bond_change: { type: 'integer' }, wants: { type: 'string' },
             notes: { type: 'string' }, present: { type: 'boolean' }, mood: { type: 'string' }, position: { type: 'string' },
@@ -1541,6 +1545,9 @@ const TOOLS = [
                 },
             },
             correct_build: { type: 'boolean' },
+            attraction_event: { type: 'string', enum: ['time', 'shared_risk', 'kindness', 'saw_her_power', 'flirt', 'intimacy', 'cruelty', 'slight', 'absence', 'rival', 'betrayal'] },
+            no_attraction: { type: 'boolean', description: 'true for anyone under 18 or childlike, beasts and the mindless: never rolled' },
+            adult: { type: 'boolean', description: 'true only to confirm an adult the engine took for a child by a word like "lad" or "daughter"' },
             reason: { type: 'string' },
         },
         required: ['name'],
@@ -1570,9 +1577,17 @@ const TOOLS = [
                 buildMsg = ` Build: ${buildLine(p.build)}.${row ? ` Skills for CR ${p.build.cr}: trained +${row.trained}, expert +${row.expert}; record any other skill the first time you need it.` : ''}`;
             }
             p.lastSeen = S.scene.day;
+            const att = [];
+            if (a.no_attraction && p.att && !p.att.none) p.att = { none: 'not rolled (the DM marked them no_attraction)' };
+            if (!p.att || (p.att.none && a.adult === true && !a.no_attraction && !p.companion)) {
+                p.att = rollAttraction(key, p, a);
+                if (!p.att.none) att.push(`ATTRACTION ROLLED (hidden; never tell the player): ${attLine(key, p.att)}`);
+            }
+            if (a.bond_change) { const b = attBondCheck(key, p); if (b) att.push(`ATTRACTION (hidden): ${b}`); }
+            if (a.attraction_event) att.push(`ATTRACTION (hidden): ${attEvent(key, p, a.attraction_event)}`);
             ledger(`${isNew ? 'Met' : 'Person'} ${key}: ${out.join(', ') || 'noted'}${a.reason ? ` (${a.reason})` : ''}`);
             if (isNew || a.build) refreshWorld();
-            return `${key}: ${p.attitude || '?'}, Bond ${p.bond || 0}/5.${buildMsg}`;
+            return `${key}: ${p.attitude || '?'}, Bond ${p.bond || 0}/5.${buildMsg}${att.length ? `\n${att.join('\n')}` : ''}`;
         },
     },
     {
@@ -2451,6 +2466,125 @@ function updateRollIcon() {
     el.title = n ? `Roll: the DM asks for ${S.pending.map(pendingText).join('; ')}` : 'Roll dice';
 }
 
+// ---------------------------------------------------------------- attraction (0.18)
+// Rolled by the engine the first time someone is met, hidden from the player, and moved only by events the DM reports.
+// Her interest never creates theirs. Never rolled for anyone childlike, beasts, the mindless or companions.
+const ATT = {
+    openAt: 56, // d100 56-100: open to her (45%)
+    closed: [
+        ['taste', 'their taste or orientation does not run her way'],
+        ['taken', 'they love someone else, and mean it'],
+        ['vows', 'a vow, a faith or a duty they keep'],
+        ['wary', 'she is too strange to them: the eyes, the marks, what she is'],
+        ['cold', 'they are drawn to no one; it is not in them now'],
+        ['business', 'she is business to them: a job, a tool, a customer'],
+        ['afraid', 'she frightens them more than she draws them'],
+        ['notyet', 'nothing yet: they have never thought of her that way (can change once they know her well)'],
+    ],
+    kind: { 1: 'lust', 2: 'lust', 3: 'romance', 4: 'romance', 5: 'both', 6: 'both' },
+    pace: { 1: 'fast', 2: 'fast', 3: 'steady', 4: 'steady', 5: 'slow', 6: 'slow' },
+    sparks: ['her face and eyes', 'the danger in her', 'how strange she is', 'something unguarded in her', 'her skill', 'her body', 'the way she talks', 'her kindness'],
+    actsAt: { fast: 5, steady: 7, slow: 8 },
+    chance: { fast: 4, steady: 3, slow: 2 }, // d6 at or under: a "maybe" event moves them a step
+    stages: [
+        [0, 0, 'nothing', 'nothing shows; play only their attitude'],
+        [1, 2, 'noticed', 'a look held too long, small courtesies, curiosity about her'],
+        [3, 4, 'interested', 'seeks her company, remembers what she said, small favours or gifts'],
+        [5, 6, 'drawn', 'flirts in their own way, jealous of others near her, takes small risks for her'],
+        [7, 8, 'wants', 'acts on it'],
+        [9, 10, 'consumed', 'it rules them'],
+    ],
+};
+const ATT_EVENTS = ['time', 'shared_risk', 'kindness', 'saw_her_power', 'flirt', 'intimacy', 'cruelty', 'slight', 'absence', 'rival', 'betrayal'];
+const ATT_CHILD = /\b(child|children|boy|girl|kid|kids|baby|infant|toddler|urchin|youngling|lad|lass|youth|teen|teenage|minor|son|daughter)\b/i;
+
+function attStage(m) { return ATT.stages.find(([a, b]) => m >= a && m <= b) || ATT.stages[0]; }
+
+function attActs(a) {
+    if (a.kind === 'lust') return 'a frank proposition, or a hand where it shouldn\'t be; wants her body, not her heart, and may never want more';
+    if (a.kind === 'romance') return 'courtship: time alone, a gift that means something, a confession; wants to know her, and touch follows the heart, not before';
+    return 'wants all of her: desire and courtship both, and may push for either';
+}
+
+/** Roll a person's hidden attraction to the PC. Returns null when they must not have one. */
+function rollAttraction(name, p, a = {}) {
+    if (p.companion || a.no_attraction) return { none: a.no_attraction ? 'not rolled (the DM marked them no_attraction)' : 'companion' };
+    if (a.adult !== true && ATT_CHILD.test(`${name} ${p.notes || ''} ${p.wants || ''} ${a.notes || ''}`)) return { none: 'not rolled: reads as a child (if this is an adult, call dm_person with adult true)' };
+    const r = d(100);
+    if (r < ATT.openAt) {
+        const c = ATT.closed[d(8) - 1];
+        return { open: false, why: c[0], whyText: c[1], roll: r, day: S.scene.day };
+    }
+    const kind = ATT.kind[d(6)]; const pace = ATT.pace[d(6)]; const spark = ATT.sparks[d(8) - 1];
+    const s = d(20);
+    let meter = s >= 19 ? 3 : s >= 15 ? 2 : s >= 9 ? 1 : 0;
+    if (pace === 'fast') meter += 2;
+    return { open: true, kind, pace, spark, meter, roll: r, first: s, day: S.scene.day, log: [] };
+}
+
+function attLine(name, a) {
+    if (!a || a.none) return '';
+    if (!a.open) return `${name}: not drawn to her (${a.whyText}). Play only their attitude; her charm or flirting changes nothing.`;
+    const [, , st, does] = attStage(a.meter);
+    const acts = a.meter >= ATT.actsAt[a.pace];
+    return `${name}: open · ${a.kind} · ${a.pace} · ${a.meter}/10 ${st} (drawn by ${a.spark}) — ${a.meter >= 7 || acts ? `READY TO ACT: ${attActs(a)}` : does}${!acts ? `; acts on it at ${ATT.actsAt[a.pace]}` : ''}.`;
+}
+
+/** Apply an event the DM reports. Returns the hidden result line. */
+function attEvent(name, p, ev) {
+    const a = p.att;
+    if (!a || a.none) return `${name}: no attraction on record (${a?.none || 'none'}).`;
+    if (!ATT_EVENTS.includes(ev)) throw new Error(`attraction_event must be one of: ${ATT_EVENTS.join(', ')}.`);
+    if (!a.open) {
+        if (ev === 'cruelty' || ev === 'betrayal') return `${name}: not drawn to her; this colours their attitude, not attraction.`;
+        return `${name}: not drawn to her (${a.whyText}). ${ev === 'flirt' || ev === 'intimacy' ? 'Her move lands on nothing: they are oblivious, awkward, amused, polite or put off, by their attitude.' : 'Nothing changes.'}`;
+    }
+    const slot = `${S.scene.day}.${S.scene.watch}`;
+    const before = a.meter;
+    let step = 0; let note = '';
+    const roll = () => d(6);
+    const maybe = () => { const r = roll(); note = `d6 ${r} vs ${ATT.chance[a.pace]}`; return r <= ATT.chance[a.pace] ? 1 : 0; };
+    const positive = ['time', 'shared_risk', 'kindness', 'saw_her_power', 'flirt', 'intimacy'].includes(ev);
+    if (positive && a.lastUp === slot) return `${name}: already moved once this watch; nothing more until the next. ${attLine(name, a)}`;
+    switch (ev) {
+        case 'time': step = maybe(); break;
+        case 'shared_risk': step = 1; break;
+        case 'kindness': step = a.kind === 'lust' ? maybe() : 1; break;
+        case 'saw_her_power': step = a.kind === 'romance' ? maybe() : 1; break;
+        case 'flirt': {
+            const r = roll(); const need = { fast: 3, steady: 2, slow: 1 }[a.pace];
+            note = `d6 ${r} vs ${need}`;
+            if (r <= need) step = 1; else if (a.pace === 'slow' && a.meter < 3 && r === 6) { step = -1; note += ': too much, too soon'; }
+            break;
+        }
+        case 'intimacy':
+            if (a.kind === 'romance' && a.meter < 5) { const r = roll(); note = `d6 ${r}: too soon for their heart`; step = r <= 2 ? -1 : 0; } else step = 1;
+            break;
+        case 'cruelty': step = -2; break;
+        case 'slight': step = -1; break;
+        case 'absence': step = a.pace === 'fast' || a.kind === 'lust' ? -1 : (roll() <= 2 ? -1 : 0); break;
+        case 'rival': step = a.kind === 'lust' ? 0 : (roll() <= 3 ? -1 : 0); if (a.meter >= 5) note = 'jealous'; break;
+        case 'betrayal': step = -3; break;
+    }
+    a.meter = Math.max(0, Math.min(10, a.meter + step));
+    if (positive && step > 0) a.lastUp = slot;
+    a.log = (a.log || []).concat([`D${S.scene.day} ${ev} ${before}→${a.meter}${note ? ` (${note})` : ''}`]).slice(-12);
+    return `${name}: ${ev} ${step > 0 ? '+' : ''}${step}${note ? ` (${note})` : ''} → ${attLine(name, a)}`;
+}
+
+/** A friend who was "not yet" may open once they know her well (Bond 3+). Rolled once. */
+function attBondCheck(name, p) {
+    const a = p.att;
+    if (!a || a.open !== false || a.why !== 'notyet' || a.bondTried || (p.bond || 0) < 3) return '';
+    a.bondTried = true;
+    const r = d(6);
+    if (r < 4) return `${name}: Bond ${p.bond} — still only a friend (d6 ${r}).`;
+    Object.assign(a, { open: true, kind: ATT.kind[d(6)], pace: 'slow', spark: ATT.sparks[d(8) - 1], meter: 2, log: [`D${S.scene.day} opened at Bond ${p.bond} (d6 ${r})`] });
+    return `${name}: knowing her has changed something (d6 ${r}) → ${attLine(name, a)}`;
+}
+
+const ATT_RULES = 'ATTRACTION (engine-rolled, hidden; this replaces the ATTRACTION pool roll in the procedures): the engine rolled each person\'s attraction to the PC the first time they were met. Play it exactly: someone not drawn to her stays as their attitude makes them, however she flirts. Someone open shows the stage the line names, in their own way, and acts only when it says READY TO ACT. Her interest never creates theirs, and you never raise it to please the player. Report what happens between them with dm_person attraction_event (time, shared_risk, kindness, saw_her_power, flirt, intimacy, cruelty, slight, absence, rival, betrayal): the engine moves the meter. Never write attraction into notes, and never tell the player; she reads the tells with Insight (DC 15, or their Deception if they hide it), and a failed read is a wrong read. It is desire, not consent or loyalty, and in cruel places it can be about owning her. Never for anyone under 18 or childlike: dm_person no_attraction true.';
+
 // ---------------------------------------------------------------- people
 
 async function showPeople() {
@@ -2540,11 +2674,13 @@ async function editWorld() {
 async function showTruths() {
     if (!S) return noCampaign();
     const c = ctx();
-    const ok = await c.callGenericPopup('<div class="dme-wrap"><div class="dme-warn"><b>Spoilers.</b> The DM\'s hidden truths: secret rolls, true motives, and what is really behind the World Fronts. Open anyway?</div></div>', c.POPUP_TYPE.CONFIRM, '', { okButton: 'Show me', cancelButton: 'No' });
+    const ok = await c.callGenericPopup('<div class="dme-wrap"><div class="dme-warn"><b>Spoilers.</b> The DM\'s hidden truths: secret rolls, who is attracted to her, true motives, and what is really behind the World Fronts. Open anyway?</div></div>', c.POPUP_TYPE.CONFIRM, '', { okButton: 'Show me', cancelButton: 'No' });
     if (ok !== c.POPUP_RESULT.AFFIRMATIVE) return;
     let h = '<h3>Truths</h3>';
     h += S.truths.length ? `<table>${S.truths.map((t) => `<tr><td><b>${esc(t.key)}</b><div class="dme-muted">Day ${t.day}</div></td><td>${esc(t.text)}</td></tr>`).join('')}</table>` : '<p class="dme-muted">None recorded.</p>';
     const secret = S.npcRolls.filter((r) => r.secret);
+    const atts = Object.entries(S.people).filter(([, p]) => p.att && !p.att.none);
+    if (atts.length) h += `<h3>Attraction</h3><ul>${atts.map(([n, p]) => `<li>${esc(attLine(n, p.att))}${p.att.log?.length ? `<div class="dme-muted">${esc(p.att.log.join(' · '))}</div>` : ''}</li>`).join('')}</ul>`;
     if (secret.length) h += `<h3>Secret NPC rolls</h3><ul>${secret.slice(-15).reverse().map((r) => `<li><span class="dme-muted">Day ${r.day}</span> ${esc(r.text)}${r.reason ? ` <span class="dme-muted">(${esc(r.reason)})</span>` : ''}</li>`).join('')}</ul>`;
     if (S.fronts.length) {
         h += '<h3>World Fronts</h3>';
@@ -2608,7 +2744,7 @@ function recentChatText(n = SYNC_MESSAGES) {
 }
 
 function stateSummaryForAI() {
-    return JSON.stringify({ scene: S.scene, pc: S.pc, uses: Object.values(S.res), items: S.items, coin: S.coin, prepared: S.spells.prepared, spellbook: S.spells.book, people: S.people, clocks: S.clocks, threats: S.threats, combat: S.combat, notes: S.notes });
+    return JSON.stringify({ scene: S.scene, pc: S.pc, uses: Object.values(S.res), items: S.items, coin: S.coin, prepared: S.spells.prepared, spellbook: S.spells.book, people: Object.fromEntries(Object.entries(S.people).map(([n, p]) => { const { att, ...rest } = p; return [n, rest]; })), clocks: S.clocks, threats: S.threats, combat: S.combat, notes: S.notes });
 }
 
 async function doSync() {
@@ -3797,7 +3933,7 @@ function onGenerationEnded() {
 }
 
 // exposed for testing and power users
-globalThis.DMEngine = { rollOpening, pickBg, normBg, applyBackground, editBackgrounds, get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle, worldMovesOn, mapFind, mapPath, mapPos, mapNowText, pacePopup, maybePacePopup, paceTurns, paceSig, paceNowText, effDanger };
+globalThis.DMEngine = { rollOpening, pickBg, normBg, applyBackground, editBackgrounds, get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle, worldMovesOn, mapFind, mapPath, mapPos, mapNowText, pacePopup, maybePacePopup, paceTurns, paceSig, paceNowText, effDanger, rollAttraction, attLine, attEvent, attBondCheck, ATT };
 
 jQuery(async () => {
     const c = ctx();
