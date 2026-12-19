@@ -376,6 +376,28 @@
    "conf": "a",
    "src": "w"
   },
+  "lurkwood_glade": {
+   "n": "The nexus glade",
+   "kind": "landmark",
+   "region": "the Lurkwood",
+   "x": 400,
+   "y": 535,
+   "danger": 2,
+   "lore": "A hidden glade deep in the Lurkwood: a nexus of old moon-magic and a ring of stones. Askyl's home.",
+   "conf": "c",
+   "src": "m"
+  },
+  "lurkwood_forge": {
+   "n": "Brokk's forge",
+   "kind": "village",
+   "region": "the Lurkwood",
+   "x": 370,
+   "y": 565,
+   "danger": 2,
+   "lore": "A Mithral Hall dwarf smith's forge and cabin at the Lurkwood's edge, on the road to Nesmé.",
+   "conf": "c",
+   "src": "m"
+  },
   "nesme": {
    "n": "Nesmé",
    "kind": "town",
@@ -849,6 +871,27 @@
    "bryn_shander",
    "mountain",
    "Ten Trail over the Spine of the World",
+   null
+  ],
+  [
+   "lurkwood_glade",
+   "lurkwood_forge",
+   "forest",
+   "",
+   null
+  ],
+  [
+   "lurkwood_forge",
+   "nesme",
+   "trail",
+   "Lurkwood road",
+   null
+  ],
+  [
+   "lurkwood_forge",
+   "mirabar",
+   "trail",
+   "Lurkwood road",
    null
   ],
   [

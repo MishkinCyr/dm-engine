@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.16.2';
+const VERSION = '0.17.0';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -3113,7 +3113,7 @@ function rollOpening(op) {
             for (const g of op.heldGear || []) { const it = S.items.find((i) => norm(i.name) === norm(g)); if (it) it.where = r.gearWhere; }
         }
     }
-    S.meta.opening = { pending: true, intro: st.intro, lines: [...(op.ask || []), `Where she wakes: ${S.scene.location} (Danger ${S.scene.danger}). Her held gear is already where the result puts it.`, 'The results above are recorded as Truths (DM only). Reveal them only through play.'] };
+    S.meta.opening = { pending: true, intro: st.intro, lines: [...(op.ask || []), `Where she starts: ${S.scene.location} (Danger ${S.scene.danger}). Her gear is already where the result puts it.`, 'The results above are recorded as Truths (DM only). Reveal them only through play.'] };
     ledger(`${op.title || 'Opening'} rolled by the engine`);
 }
 
@@ -3132,7 +3132,7 @@ async function startCampaign(obj, label) {
         const intro = S.meta.opening?.intro || op.playerKnows.intro;
         const lines = [intro ? esc(intro) : ''];
         for (const k of op.playerKnows.truths || []) { const t = S.truths.find((x) => x.key === k); if (t) lines.push(`<b>${esc(k.replace(/^[^:]+:\s*/, ''))}:</b> ${esc(t.text.replace(/\s*\[d[^\]]*\]$/, ''))}`); }
-        await postNote(`📜 <b>What ${esc(S.pc.name)} knows as she wakes</b><br>${lines.filter(Boolean).join('<br>')}`);
+        await postNote(`📜 <b>What ${esc(S.pc.name)} knows as the story opens</b><br>${lines.filter(Boolean).join('<br>')}`);
     }
 }
 

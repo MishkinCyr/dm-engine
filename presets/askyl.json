@@ -2,12 +2,14 @@
   "v": 1,
   "scene": {
     "day": 1,
-    "watch": 1,
-    "location": "where her rescuers took her (set by the rescue roll)",
+    "watch": 5,
+    "location": "The glade of the old nexus in the Lurkwood, beside a fresh grave",
     "danger": 2,
-    "mode": "Settlement",
+    "mode": "Wilderness",
+    "region": "WILD",
+    "safety": "safe",
     "chaos": 5,
-    "tension": 1,
+    "tension": 0,
     "weapons": "none",
     "renown": 0,
     "standing": 0,
@@ -16,12 +18,10 @@
   },
   "pc": {
     "name": "Askyl",
-    "hp": 24,
+    "hp": 60,
     "hpMax": 60,
     "temp": 0,
-    "conditions": [
-      "Starved (eighty years of cage food: disadvantage on CON checks until a tenday of real meals)"
-    ],
+    "conditions": [],
     "exhaustion": 0,
     "deathSaves": {
       "s": 0,
@@ -37,19 +37,19 @@
     },
     "Superiority Dice": {
       "label": "Superiority Dice",
-      "cur": 2,
+      "cur": 3,
       "max": 3,
       "reset": "short"
     },
     "Counterspell/Dispel": {
       "label": "Counterspell/Dispel",
-      "cur": 2,
+      "cur": 5,
       "max": 5,
       "reset": "long"
     },
     "Reservoir": {
       "label": "Reservoir",
-      "cur": 3,
+      "cur": 0,
       "max": 18,
       "reset": "none"
     },
@@ -71,49 +71,55 @@
       "max": 3,
       "reset": "long"
     },
-    "Drizzle: Cage Lightning": {
-      "label": "Drizzle: Cage Lightning",
-      "cur": 0,
+    "Drizzle: Nexus Lightning": {
+      "label": "Drizzle: Nexus Lightning",
+      "cur": 1,
       "max": 1,
       "reset": "long"
     }
   },
   "items": [
     {
-      "name": "Silver amulet",
+      "name": "Moonstone pendant",
       "qty": 1,
       "where": "worn",
-      "note": "the cabal's specimen tag on a short chain; it opens now. Nondetection: while she wears it, divination can't find her (Amulet of Nondetection)."
-    },
-    {
-      "name": "Borrowed clothes",
-      "qty": 1,
-      "where": "worn",
-      "note": "whatever her rescuers had: too big, smelling of someone else"
+      "note": "a small pale moonstone on a thong, put round her neck at the ritual; it warms when the Accident wakes. A holy symbol of Sehanine Moonbow."
     },
     {
       "name": "Blue mantle",
       "qty": 1,
-      "where": "held by her captors",
-      "note": "Cloak of Elvenkind: deep night-blue, high collar, silver clasp, ragged hem; a Thunderbeast pact-gift to the pack, eighty years ago. Pulled up over her head and face: advantage on Stealth, disadvantage on Perception to see her."
+      "where": "worn",
+      "note": "Cloak of Elvenkind: deep night-blue, high collar, silver clasp, ragged hem; a Thunderbeast pact-gift to the pack, recovered from the burned camp by Aelinthe. Pulled up over her head and face: advantage on Stealth, disadvantage on Perception to see her."
     },
     {
       "name": "Scimitar +1",
       "qty": 1,
-      "where": "held by her captors",
+      "where": "carried",
       "note": "her own make, under a Mithral Hall master; mastery Nick"
     },
     {
       "name": "Shortsword +1",
       "qty": 1,
-      "where": "held by her captors",
+      "where": "carried",
       "note": "her own make, under a Mithral Hall master; mastery Vex"
+    },
+    {
+      "name": "Hide pack",
+      "qty": 1,
+      "where": "carried",
+      "note": "bedroll, flint and steel, a coil of cord, a waterskin, three days of dried meat and hard bread"
+    },
+    {
+      "name": "Thieves' tools",
+      "qty": 1,
+      "where": "carried",
+      "note": "a gift from the dwarf smith, who thought a lock a fair puzzle"
     }
   ],
   "coin": {
     "pp": 0,
-    "gp": 0,
-    "sp": 0,
+    "gp": 4,
+    "sp": 7,
     "cp": 0
   },
   "spells": {
@@ -147,7 +153,7 @@
         "d": "Instantaneous",
         "conc": false,
         "rit": false,
-        "desc": "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): a spell of 3rd level or lower fails automatically. A spell of 4th level or higher: roll d20 + 8 (PB + INT) vs DC 10 + the spell's level; on a success it fails. Either way, when it fails she stores its level in the reservoir.",
+        "desc": "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): a spell of 3rd level or lower fails automatically. A spell of 4th level or higher: roll d20 + 8 (PB + WIS) vs DC 10 + the spell's level; on a success it fails. Either way, when it fails she stores its level in the reservoir.",
         "hi": "",
         "custom": true
       },
@@ -161,7 +167,7 @@
         "d": "Instantaneous",
         "conc": false,
         "rit": false,
-        "desc": "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): choose a creature, object, or magical effect. Each spell of 3rd level or lower on it ends automatically. For each spell of 4th level or higher, roll d20 + 8 (PB + INT) vs DC 10 + that spell's level; on a success it ends. She stores the level of every spell that ends in the reservoir.",
+        "desc": "HOUSE RULE (Accident, from her shared Counterspell/Dispel uses): choose a creature, object, or magical effect. Each spell of 3rd level or lower on it ends automatically. For each spell of 4th level or higher, roll d20 + 8 (PB + WIS) vs DC 10 + that spell's level; on a success it ends. She stores the level of every spell that ends in the reservoir.",
         "hi": "",
         "custom": true
       },
@@ -197,10 +203,9 @@
   },
   "notes": {
     "pursuits": [
-      "Learn what year it is, and what became of the Lurkwood.",
-      "Find out whether anyone else of the pack lived.",
-      "Get her blades and her mantle back.",
-      "The names."
+      "Decide where to go. She has no reason to stay in the glade.",
+      "Honour what Aelinthe asked of her.",
+      "See the world beyond the Lurkwood's edge."
     ],
     "debts": [],
     "injuries": []
@@ -211,12 +216,12 @@
       "attitude": "bonded",
       "bond": 5,
       "wants": "",
-      "notes": "mute sprite; missing at the start (fled during the rescue); returns per [DATA: DRIZZLE]",
-      "present": false,
+      "notes": "mute sprite; has lived in the glade all her life; per [DATA: DRIZZLE]",
+      "present": true,
       "hp": 30,
       "hpMax": 30,
       "mood": "",
-      "position": "unknown"
+      "position": "on the grave marker"
     }
   },
   "fronts": [],
@@ -231,43 +236,27 @@
   "ledger": [],
   "clocks": [
     {
-      "name": "The Eighty Years",
-      "cur": 1,
-      "max": 12,
-      "stage": "Quiet",
-      "notes": "moves only per [DATA: THE EIGHTY YEARS]"
-    },
-    {
-      "name": "The Tower's Hunt",
-      "cur": 1,
+      "name": "Moonlight Noticed",
+      "cur": 0,
       "max": 8,
-      "stage": "Blind",
-      "notes": "moves only per [DATA: THE CABAL]"
+      "stage": "Unseen",
+      "notes": "moves only per [DATA: THE NOTICE]"
     }
   ],
   "scales": [
     {
-      "name": "The Pack",
-      "left": "Vengeance",
-      "right": "Peace",
+      "name": "The Grudge",
+      "left": "Blood",
+      "right": "Mercy",
       "value": -1,
       "min": -5,
       "max": 5,
-      "note": "either end is a resolution; see [RULES: THE WEIGHT]"
-    },
-    {
-      "name": "The Cage",
-      "left": "Feral",
-      "right": "Free",
-      "value": -2,
-      "min": -5,
-      "max": 5,
-      "note": "Free is the resolution, Feral the tragic end; see [RULES: THE WEIGHT]"
+      "note": "how she treats orcs; see [RULES: THE GRUDGE]"
     }
   ],
   "meta": {
     "label": "Askyl in the North",
-    "setting": "The North of Faerûn, Forgotten Realms, about 1490 DR: Luskan and the rebuilt Host Tower, Neverwinter, Mirabar, Mithral Hall, Silverymoon, the Lurkwood, the Uthgardt lands. Grimdark fantasy at a personal scale.",
+    "setting": "The North of Faerûn, Forgotten Realms, about 1490 DR: the Lurkwood and the lands around it: Mirabar, Mithral Hall, Nesmé, Silverymoon, Neverwinter, Luskan, the Uthgardt lands. Grounded frontier fantasy at a personal scale, with moonlight in it.",
     "frontTarget": 5
   },
   "maneuvers": {
@@ -277,691 +266,299 @@
       "Parry"
     ],
     "die": "d8",
-    "dc": 18,
+    "dc": 17,
     "maxKnown": 3,
     "custom": {}
   },
   "mind": {
-    "strain": 2,
+    "strain": 0,
     "strainMax": 6,
-    "breaks": [
-      "Fight: feral, she attacks whoever is closest or reaching for her, friend or foe, in whatever form she's in, and doesn't stop at a disabling blow",
-      "Flight: she runs (as the wolf if she can), through anything in the way, and goes to ground far off; nobody finds her for hours",
-      "Freeze: rigid, eyes blazing, unable to act or answer; anyone who touches her risks the Fight",
-      "Cornered: back to a wall, snarling; she attacks anything that comes within reach and nothing that doesn't"
-    ],
-    "scars": [
-      {
-        "name": "The Cages",
-        "trigger": "Confinement: bars, chains, a locked door, a net, hands holding her down, a collar put on her by someone else, a wizard examining her, the smell of the lab (lye, hot copper). Also her trance (long rest) after a day when her Strain reached 3 or a Scar's trigger was met.",
-        "response": "Wisdom save; ask with dm_check and a severity set by the scene (mild: free, nothing holds her, people she can trust near | moderate: a real echo | severe: bound, caged, held down or examined | extreme: as the cabal did it). The engine sets the DC from it plus her Strain. On a failure she breaks out by any means: she attacks whoever stands between her and the way out, or changes into the wolf and flees. In trance: she relives the cages; the trance brings no relief (Strain doesn't fall that rest) and she surfaces with teeth or a blade bared.",
-        "mend": 0,
-        "mendMax": 6,
-        "stage": "raw",
-        "strength": "She can stay: advantage on saves against being frightened or restrained, and her trance is her own."
-      },
-      {
-        "name": "The Last Howl",
-        "trigger": "Someone she cares about hurt or in danger where she can't reach them; a wolf in pain; a scream like theirs.",
-        "response": "Wisdom save; ask with dm_check and a severity set by the scene (mild: free, nothing holds her, people she can trust near | moderate: a real echo | severe: bound, caged, held down or examined | extreme: as the cabal did it). The engine sets the DC from it plus her Strain. On a failure she goes to them whatever it costs (no cover, no plan, no defence) or, if she can't reach them, she freezes and loses her next action.",
-        "mend": 0,
-        "mendMax": 6,
-        "stage": "raw",
-        "strength": "She protects without losing herself: once per long rest, when an ally within 30 ft is hit, she can move up to her speed toward them as a reaction."
-      },
-      {
-        "name": "The Howling",
-        "trigger": "The names of her dead; a wolf's howl at night; seeing one of the cabal; her Strain reaching 3.",
-        "response": "Wisdom save; ask with dm_check and a severity set by the scene (mild: free, nothing holds her, people she can trust near | moderate: a real echo | severe: bound, caged, held down or examined | extreme: as the cabal did it). The engine sets the DC from it plus her Strain. On a failure she hears the pack (mourning, urging blood, sometimes right), and has disadvantage on Insight and Perception until the scene ends.",
-        "mend": 0,
-        "mendMax": 6,
-        "stage": "raw",
-        "strength": "Their memory is hers, not the Howling's: once per long rest, reroll a failed Wisdom save."
-      },
-      {
-        "name": "Distrust of Kindness",
-        "trigger": "Kindness she didn't pay for: a gift, praise, gentleness, help freely given.",
-        "response": "Wisdom save (severity by the scene, as above) to take it at face value. On a failure she treats it as a hook: she refuses it, tests it, or pays it back at once, and her Insight on that person is at disadvantage until the scene ends.",
-        "mend": 0,
-        "mendMax": 6,
-        "stage": "raw",
-        "strength": "She can tell a kindness from a hook: advantage on Insight to read the motive behind a gift or an offer."
-      }
-    ]
+    "breaks": [],
+    "scars": []
   },
   "opening": {
-    "title": "THE RESCUE",
-    "heldGear": [
-      "Scimitar +1",
-      "Shortsword +1",
-      "Blue mantle"
-    ],
+    "title": "THE GRAVE",
     "playerKnows": {
-      "intro": "She is out. For the first time in eighty years there is no cage around her, and she doesn't know the year. Her pack is dead; the cabal's silver amulet is still around her neck. She knows who got her out, how it went, and where her blades are.",
+      "intro": "You have buried Aelinthe. She was a hermit priestess of Sehanine Moonbow, the one who carried you, dying, to the nexus eighty years ago and gave you what you are, and who raised you in this glade ever since. Your pack died in the orc raid that nearly killed you. You have never been past the Lurkwood's edge. Drizzle sits on the grave marker. Nothing holds you here now.",
       "truths": [
-        "Rescue: who got her out",
-        "Rescue: how it went",
-        "Rescue: her blades"
+        "Legacy: What Aelinthe left her",
+        "Season: When it is",
+        "Her state: How she is",
+        "Her gear: What shape it is in"
       ]
     },
     "ask": [
-      "Your one job from it: choose the cabal's magic as she smells it (the school its experiments used, plus one note under it that belongs to the leader alone) and record it with dm_truth, key \"Cabal: its scent\". If \"Rescue: who got her out\" says she was NOT freed (sold, taken, caged, hunted, or alone), she is still a captive or alone; the Chronicle's line that she has been taken out of the Tower's cages is only half true. Her opening is exactly what that row says: no safe exit, no friendly hand, and her blades where it puts them. Then narrate her waking exactly as \"Rescue: who got her out\" and \"Rescue: how it went\" say. Her rescuers act as their row says: what they want, how they treat her, what door out there is. Her wound and her hunger are real. She doesn't know the year: let someone tell her. Her Mind is raw (Strain 2). Waking free among people who are not restraining or examining her is NOT a Scar trigger: no save. Ask for a Scar save only if the rolled row has her held, bound, caged or examined (silver chains, straps, a cage), with severity set by the scene (severe if she is bound or caged). Do not run the Scene Check in this reply: the rolled opening is the scene. The cabal's names, aim and standing, how the pack was found, and the survivors are DM-only: they surface only through play. \"Tower: its first move\" happens as soon as the cabal knows she's gone: at once, or when they find out if \"Rescue: how it went\" says they don't know yet."
+      "Your jobs in the first reply: (1) record the scent of the nexus as she smells it with dm_truth, key \"Nexus: its scent\": not one of the eight schools, something older and gentler, plus one note under it that is only hers; (2) add what \"Legacy: What Aelinthe left her\" names to her inventory with dm_item, as the row says; (3) set the map with dm_map set to the nearest node to the Lurkwood glade. There is no Scene Check: she is home, in a quiet glade, and nothing happens until the story needs it. Open on the grave and the first free choice of her life: she has no reason to stay, and a world she has only been told about. Let \"Nearby: What is within a day\" arrive on its own time: smoke or tracks she can notice, not an ambush. The Raid, the Nexus and the Notice rows are DM-only: they surface only through play. She is sheltered: see [RULES: SHELTERED]. Play her curiosity and her mistakes honestly; do not make her wise about a world she has never seen."
     ],
     "tables": [
       {
-        "key": "Rescue: who got her out",
-        "die": 20,
+        "key": "Legacy: What Aelinthe left her",
+        "die": 10,
         "rows": {
           "1": {
-            "site": "a Harper safehouse in Neverwinter",
-            "location": "A Harper safehouse in Neverwinter, an attic room",
-            "danger": 2,
-            "text": "A HARPER CELL OUT OF NEVERWINTER (friendly, secretive). Led by Maelis Thorne, a tired half-elf who searched for the pack as a young agent eighty years ago and never forgave herself. Why: a dockhand's story of white fur in a Host Tower crate. Want: her testimony, at the time the Harpers choose, to the people they choose. Talkers: no. Door out: free to leave any time; they'll help her home to the Lurkwood if she gives them the names first."
+            "text": "A LAST ERRAND. Aelinthe asked her to carry her prayer beads to a shrine of Sehanine Moonbow in a city, say her name there aloud, and leave them on the altar. She will know the right shrine when she sees one; Aelinthe never said which."
           },
           "2": {
-            "site": "an Uthgardt camp in the hills east of Luskan",
-            "location": "A hide tent in an Uthgardt war camp in the hills east of Luskan",
-            "danger": 3,
-            "text": "THE THUNDERBEAST, GUIDED BY A HARPER (friendly, furious). A war party of six Uthgardt under Hrothgar Stonebrow, whose grandfather hunted beside white wolves, led in by a Harper scout. Why: the pact. Want: the names, and blood for every one of them; they will not wait on Harper timing. Talkers: yes, at every fire. Door out: none needed: she is kin to them. Leaving them is easy; stopping them is not."
+            "text": "A LETTER, sealed in silver wax, addressed to a sage named Ivorren in Silverymoon. Aelinthe wrote it about two hundred years ago and never sent it. Ivorren may well be dead."
           },
           "3": {
-            "site": "a druid grove in the Neverwinter Wood",
-            "location": "A moss hollow in a druid grove of the Neverwinter Wood",
-            "danger": 2,
-            "text": "A CIRCLE OF THE EMERALD ENCLAVE (kind, smothering). The druid Ysolde Fernhallow and three rangers, who knew the pack as kin. Why: a wild-shape spy saw wolves' bones carried into the Tower. Want: to heal her and keep her in their grove, safe, for her own good: they think she isn't fit to choose yet. Talkers: no. Door out: the grove has no walls, but the trees tell them where she walks."
+            "text": "A DEBT OF WORK. Aelinthe promised the dwarf smith at the forest's edge a finished piece, and the commission is half done on his bench. He expects it, and he will be wondering why no one has come."
           },
           "4": {
-            "site": "a rival wizard's townhouse in Luskan",
-            "location": "A locked, comfortable room in a wizard's townhouse in Luskan",
-            "danger": 3,
-            "text": "A RIVAL INSIDE THE BROTHERHOOD (power-hungry). The Overwizard Ravel Dunmarrow's people, who want the cabal's leader ruined and the Accident for themselves. Why: a seat on the Tower's council. Want: her as their evidence inside Brotherhood politics, used when it suits them, and her Accident studied, politely. Talkers: no. Door out: help them bring down the cabal's leader, and they swear to let her walk. Their oath is worth what an Overwizard's oath is worth."
+            "text": "A MAP of the whole world, drawn in Aelinthe's youth, in her own hand. Beautiful, careful, and about two hundred years out of date."
           },
           "5": {
-            "site": "a Bregan D'aerthe ship in Luskan harbour",
-            "location": "A cabin below decks on a black-hulled ship in Luskan harbour",
-            "danger": 3,
-            "text": "BREGAN D'AERTHE (power-hungry, charming). Dark elf mercenaries with long fingers in Luskan, under the lieutenant Vhennic Rae, all good manners. Why: a client paid for the cabal's notes; she was a bonus. Want: to sell her to the highest bidder: Neverwinter, the Harpers, the Brotherhood, or the cabal itself. Talkers: yes, to buyers. Door out: a contract: work off the rescue fee as a blade for hire, or outbid her own buyers."
+            "text": "A NAME. Aelinthe nursed a half-elf innkeeper in Mirabar, Dessa Orrin, through a fever forty years ago, and said she would give Askyl a bed and ask nothing. Aelinthe said that more than once."
           },
           "6": {
-            "site": "a guarded villa outside Neverwinter",
-            "location": "A guest room with a guard at the door, in a villa outside Neverwinter",
-            "danger": 2,
-            "text": "NEVERWINTER'S AGENTS (power-hungry, respectable). Men of Lord Protector Neverember, led by the spymaster Corwen Pell. Why: a weapon against Luskan, and a story that makes Neverember the North's champion. Want: her testimony before the Lords' Alliance, when Neverember says, and her silence until then. Talkers: yes, to the right ears. Door out: she is a 'guest'; guests leave when the Lord Protector is done with them, unless she makes herself worth more free."
+            "text": "A BLESSING AND NOTHING ELSE: \"The world is wide, and the moon goes with you.\" No errand, no instruction. That is its own kind of weight."
           },
           "7": {
-            "site": "a river barge on the Mirar",
-            "location": "A covered river barge drifting east on the Mirar, away from Luskan",
-            "danger": 2,
-            "text": "WATERDEEP'S QUIET HAND (friendly, powerful). Two agents of the Open Lord, a Blackstaff apprentice called Nim Ardow and a sword called Teska. Why: Laeral Silverhand heard an old rumour answered. Want: the truth, quietly, and no war unless war is the only justice. Talkers: no. Door out: free; a debt to Waterdeep, which Waterdeep will someday call."
+            "text": "A GENTLE WARNING. The nexus in the glade must not be left to wake wild, and it must not be taken. If anyone comes looking for it, Askyl is to stand between."
           },
           "8": {
-            "site": "a caravan inn on the road east of Luskan",
-            "location": "A back room of a caravan inn on the road east of Luskan",
-            "danger": 2,
-            "text": "SILVERYMOON'S OLD SHAME (friendly, guilty). A Spellguard mage, Orren Vale, sent by Taern Hornblade, who knew the pack and failed to find it. Why: an old man's debt. Want: to bring her to Silverymoon, quietly, and handle it without scandal: Silverymoon cannot afford another failure. Talkers: no. Door out: free, but they will follow her 'for her safety'."
+            "text": "A LOCKED CHEST of Aelinthe's things: moon-lore in old Elvish, and her account of the ritual, which she never let Askyl read while she lived. The lock is a riddle, not iron; Aelinthe said Askyl would know it when she was ready."
           },
           "9": {
-            "site": "a merchant's guarded estate north of Mirabar",
-            "location": "A barred stall in a private menagerie on an estate near Mirabar",
-            "danger": 3,
-            "conditions": [
-              "Caged"
-            ],
-            "text": "A COLLECTOR, NOT A RESCUER (power-hungry, cruel). Fenwick Harrowgate, a Mirabar ore-baron who keeps rare beasts, paid a Brotherhood insider to slip 'the white wolf' out to him. Why: a trophy, alive. Want: a white wolf for his menagerie, and to learn what she is. Talkers: no. Door out: escape; or prove to the wrong person in his house that she is a person."
+            "text": "THE PACK'S NAMES, cut into a ring of stones around the nexus, one for each of the dead. Aelinthe asked her to say them aloud once, under an open sky in a place with many people, so the world hears them."
           },
           "10": {
-            "site": "a smugglers' cave on the coast south of Luskan",
-            "location": "A sea cave on the coast south of Luskan, a small fire and wet rope",
-            "danger": 3,
-            "text": "ONE HARPER, AGAINST ORDERS (friendly, burned). Lenna Quill went in alone after her superiors said wait. Why: she saw the cages through a scrying gap and couldn't sleep. Want: to get her far away, then make the Harpers act. Talkers: no. Door out: free; Lenna has nothing left to hold her with, and her own side may disown them both."
-          },
-          "11": {
-            "site": "a fishing boat off the Sword Coast",
-            "location": "The hold of a fishing boat off the Sword Coast, smelling of fish and fear",
-            "danger": 3,
-            "text": "A BROTHERHOOD DEFECTOR (frightened, self-serving). Edric Sallow, one of the cabal's own apprentices, who did the feeding and the cleaning and the holding down. Why: he wants to buy his life by handing her and the cabal to the Lords' Alliance. Want: protection, and for her not to kill him. She knows his face. Talkers: he'll talk to anyone who'll protect him. Door out: walk away; he can't stop her."
-          },
-          "12": {
-            "site": "an Alliance waystation fort on the High Road",
-            "location": "A guarded room in an Alliance waystation fort on the High Road",
-            "danger": 2,
-            "text": "THE LORDS' ALLIANCE AND THE HARPERS, TOGETHER (official, political). A joint team under Captain Dagny Holt of the Alliance and the Harper Sefton Ware. Why: a formal inquiry that someone finally signed. Want: a witness, documented, protected, and kept for the council; politics decide when. Talkers: yes, in reports. Door out: none on paper; in practice, an elf who can become a wolf isn't easy to keep."
-          },
-          "13": {
-            "site": "a dwarven wagon train on the road east to Mithral Hall",
-            "location": "A padded dwarven wagon rolling east toward Mithral Hall, warm furs and a smell of coal-smoke",
-            "danger": 2,
-            "skipTables": [
-              "Rescue: her blades"
-            ],
-            "gear": [
-              {
-                "items": [
-                  "Scimitar +1",
-                  "Shortsword +1",
-                  "Blue mantle"
-                ],
-                "where": "carried"
-              }
-            ],
-            "intro": "She is out, and for once the people who got her are plainly glad. The air smells of coal-smoke and hot iron, and there is a stout dwarf's voice she half-remembers. Her blades are beside her.",
-            "text": "AMAZING: A MASTER SMITH OF MITHRAL HALL (warm, a little awed). Brenna Ironvein, her old forge-teacher, now three centuries old and never done asking after the white-wolf apprentice. Why: a miner's story of an elf with ice-blue eyes in a Luskan crate, and Brenna spent her hoard on a fixer and a war-band. Want: nothing. She wants her back, fed and sitting at a forge. Talkers: no. Door out: free, and the Halls are hers for life. Her blades and mantle came back with her."
-          },
-          "14": {
-            "site": "a lythari den in the Neverwinter Wood",
-            "location": "A den under a root-ball in the Neverwinter Wood, wolves asleep around her in a pile",
-            "danger": 2,
-            "text": "AMAZING: KIN (wary, tender). Five lythari of the High Forest under the pack-mother Sorrel Wynd, strangers, none of them the Lurkwood's. Why: a young scout heard the old pack-call from the Host Tower's walls, in a dialect none of them know. Want: her, as kin; her story, as history; a place at their den. Talkers: among themselves. Door out: free; they will follow her at a distance if she goes."
-          },
-          "15": {
-            "site": "a slaver's caravan on the High Road south of Luskan",
-            "location": "An iron cage on a slaver's wagon rolling south on the High Road",
-            "danger": 3,
-            "conditions": [
-              "Caged",
-              "Shackled (iron, a hedge-mage's lock)"
-            ],
-            "hp": 16,
-            "exhaustion": 1,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 1
-              }
-            ],
-            "skipTables": [
-              "Rescue: how it went",
-              "Rescue: her blades"
-            ],
-            "gear": [
-              {
-                "items": [
-                  "Scimitar +1",
-                  "Shortsword +1",
-                  "Blue mantle"
-                ],
-                "where": "the slaver's strongbox, under the driver's seat"
-              }
-            ],
-            "intro": "She is not free. The cage has changed and nothing else has: iron bars, a wagon, a stranger laughing, and nobody will tell her what year it is. The cabal sold her. Her blades and mantle are in the slaver's strongbox.",
-            "text": "BRUTAL: SOLD, NOT SAVED. When the Tower's masters moved the work, a broker sold 'the white wolf' with the last of the cages' stock. Buyer: Haskell Marne, a slaver working caravans south to the arenas of Amn. Why: she's a curiosity that bites. Want: coin, at the next market. Talkers: to buyers. Door out: break out of a locked iron cage (six guards, a drover, a hedge-mage who checks the chains each dusk), or be bought by someone better or worse."
-          },
-          "16": {
-            "site": "a cellar under a tannery in Luskan",
-            "location": "A cellar infirmary under a tannery in Luskan, a bed with leather straps and the smell of lime",
-            "danger": 3,
-            "conditions": [
-              "Strapped down (leather, padded, her wrists raw)"
-            ],
-            "hp": 14,
-            "exhaustion": 1,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 2
-              }
-            ],
-            "skipTables": [
-              "Rescue: how it went",
-              "Rescue: her blades"
-            ],
-            "gear": [
-              {
-                "items": [
-                  "Scimitar +1",
-                  "Shortsword +1",
-                  "Blue mantle"
-                ],
-                "where": "Dorra Quint's locked cabinet, upstairs"
-              }
-            ],
-            "intro": "She is not free. Straps, a lamp, a quiet voice that says she's safe and takes notes while it says it. The cabal's lye smell is gone; this place smells of lime and tannery. Her blades are not here.",
-            "text": "BRUTAL: ANOTHER BUYER, A GENTLER KNIFE (cold, polite). Dorra Quint of the Zhentarim, who bought the cabal's notes and then took the specimen they hadn't priced. Why: a client wants spell-eating blood. Want: the Accident, studied thoroughly by a physician called Ilvaro Teague, who is kinder than the cabal and more careful. Talkers: no. Door out: be useful, or be gone. The cabal wants her back and doesn't know where she is."
-          },
-          "17": {
-            "site": "a hunters' lodge in the Neverwinter Wood",
-            "location": "A silver-chained cot in a hunters' lodge in the Neverwinter Wood, a stake already set in the yard outside the window",
-            "danger": 3,
-            "conditions": [
-              "Silvered chains (she can't change shape; disadvantage on STR and DEX checks)"
-            ],
-            "hp": 18,
-            "exhaustion": 1,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 1
-              }
-            ],
-            "skipTables": [
-              "Rescue: how it went",
-              "Rescue: her blades"
-            ],
-            "gear": [
-              {
-                "items": [
-                  "Scimitar +1",
-                  "Shortsword +1",
-                  "Blue mantle"
-                ],
-                "where": "the hunters' trophy wall in the lodge's main hall"
-              }
-            ],
-            "intro": "She is not free. Silver chains, a lodge full of men who pray over her, a stake in the yard. They think she is a monster. It is nearly dark again.",
-            "text": "BRUTAL: WOLF-HUNTERS (zealous). The Ashen Hunt, eleven under Gaspar Thorne, who kill werewolves. They took her out of a Tower contract as a 'bounty crate' and have decided her teeth are proof. Why: coin and creed. Want: to burn her at dawn tomorrow. Talkers: sermons. Door out: convince Thorne she is not a werewolf (they are wrong about what she is: Persuasion, Insight or Arcana, DC 22), or get out of silver chains."
-          },
-          "18": {
-            "site": "a hag's hut in the fens of the Neverwinter Wood",
-            "location": "A bed of moss in a hag's hut in the Neverwinter Wood, a kettle that doesn't stop boiling",
-            "danger": 4,
-            "conditions": [
-              "Hag's mark (a year-and-a-day bargain: she cannot lie to the hag, and the hag always knows roughly where she is)"
-            ],
-            "hp": 30,
-            "exhaustion": 0,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 0
-              }
-            ],
-            "skipTables": [
-              "Rescue: how it went",
-              "Rescue: her blades"
-            ],
-            "gear": [
-              {
-                "items": [
-                  "Scimitar +1",
-                  "Shortsword +1",
-                  "Blue mantle"
-                ],
-                "where": "on the hag's shelf, among other people's things"
-              }
-            ],
-            "intro": "She is out, and there is a kettle, a mark on the back of her hand, and an old woman who knows her name. She doesn't remember agreeing to anything. The hag says she did.",
-            "text": "BRUTAL: A BARGAIN SHE DOESN'T REMEMBER (patient, delighted). Old Mother Thistle, a hag of the fens, who has collected the pack's names for decades. Why: she heard the last of them howl. Want: a year and a day of Askyl's service and one small thing she'll name later. The price was agreed while Askyl was half-conscious; the mark is on her hand. Talkers: she loves to. Door out: fulfil it, or break it (a hag's mark bends to cleverness, not strength)."
-          },
-          "19": {
-            "site": "a fighting pit under a captain's tavern in Luskan",
-            "location": "A pit-fighter's cell under a Luskan captain's tavern, crowd noise coming through the floor",
-            "danger": 4,
-            "conditions": [
-              "Caged"
-            ],
-            "hp": 20,
-            "exhaustion": 1,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 2
-              }
-            ],
-            "skipTables": [
-              "Rescue: how it went",
-              "Rescue: her blades"
-            ],
-            "gear": [
-              {
-                "items": [
-                  "Scimitar +1",
-                  "Shortsword +1",
-                  "Blue mantle"
-                ],
-                "where": "the pit-master's wall, prizes for whoever beats her"
-              }
-            ],
-            "intro": "She is not free. Sand on the floor, a crowd through the planks, a man shouting her a name she didn't give. Someone sold the rescue. There are two Harpers in the next cell, and they don't look at her.",
-            "text": "BRUTAL: A CAPTAIN'S PIT (loud, cheerful, cruel). Captain Merrow Vask of Luskan, who owns a fighting pit under his tavern. A Harper cell came for her; one of them sold the plan to Vask for a boat out. Why: a fighter who bites draws crowds. Want: blood sport, three fights, rigged. Talkers: the whole tavern. Door out: win her freedom in the pit (he won't honour it), break out, or buy a way out; the Harpers who tried are in the next cell."
-          },
-          "20": {
-            "site": "a rocky shore south of Luskan",
-            "location": "A rocky shore south of Luskan at low tide, grey dawn, nobody in sight",
-            "danger": 3,
-            "hp": 8,
-            "exhaustion": 2,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 3
-              }
-            ],
-            "skipTables": [
-              "Rescue: how it went",
-              "Rescue: her blades"
-            ],
-            "gear": [
-              {
-                "items": [
-                  "Scimitar +1",
-                  "Shortsword +1",
-                  "Blue mantle"
-                ],
-                "where": "Host Tower, the cabal's trophy shelf"
-              }
-            ],
-            "intro": "She is out, and no one brought her. Wet stone, cold wind, the sea. She has the clothes she was held in and a silver amulet that hides her. Nothing else.",
-            "text": "BRUTAL: NOBODY. No rescue. A wizard's apprentice dropped his keys running from the cabal's feud, and she crawled out through the flooded undercroft alone, half-dead. Nobody holds her; nobody helps her. The Tower doesn't yet know which way she went."
+            "text": "A SMALL CHARGE: Old Burr, Aelinthe's bad-tempered elk, who has decided Askyl is now his problem. He will carry gear, hates orcs nearly as much as she does, and is not a quiet animal."
           }
         }
       },
       {
-        "key": "Rescue: how it went",
+        "key": "Season: When it is",
+        "die": 6,
+        "rows": {
+          "1": {
+            "text": "Late autumn: the first hard frost, the leaves down, the nights long and clear."
+          },
+          "2": {
+            "text": "Deep winter: snow to the knee, the streams skinned with ice, the sky hard and bright."
+          },
+          "3": {
+            "text": "Thaw: mud, swollen streams, the first geese going over."
+          },
+          "4": {
+            "text": "Spring: the wood green and loud with birds, the nights still cold."
+          },
+          "5": {
+            "text": "High summer: long light, heat in the hollows, flies, the road dusty."
+          },
+          "6": {
+            "text": "Harvest: ripe woods, mushrooms and nuts, the first smoke from the farms past the edge."
+          }
+        }
+      },
+      {
+        "key": "Her state: How she is",
+        "die": 8,
+        "rows": {
+          "1-4": {
+            "text": "Rested and fed. She has had days to do this properly."
+          },
+          "5-6": {
+            "exhaustion": 1,
+            "text": "She sat the vigil three days without sleeping, and then dug the grave herself."
+          },
+          "7": {
+            "hp": 50,
+            "text": "She has barely eaten in a tenday, since Aelinthe stopped eating."
+          },
+          "8": {
+            "exhaustion": 1,
+            "hp": 52,
+            "text": "Aelinthe's last weeks were hard, and Askyl did every chore alone. She is grey with tiredness and her hands shake."
+          }
+        }
+      },
+      {
+        "key": "Her gear: What shape it is in",
+        "die": 6,
+        "rows": {
+          "1-3": {
+            "text": "Her blades and her blue mantle are in good order."
+          },
+          "4": {
+            "text": "Her scimitar is notched from the last season's hunting, and the mantle's hem is frayed. Nothing a day at a forge and Mending won't fix."
+          },
+          "5": {
+            "gear": [
+              {
+                "items": [
+                  "Shortsword +1"
+                ],
+                "where": "the dwarf smith's forge, at the Lurkwood's edge"
+              }
+            ],
+            "text": "Her shortsword is at the dwarf smith's forge, being refitted. She can fetch it on the way out of the wood."
+          },
+          "6": {
+            "gear": [
+              {
+                "items": [
+                  "Blue mantle"
+                ],
+                "where": "buried with Aelinthe"
+              }
+            ],
+            "text": "She wrapped Aelinthe in the blue mantle for the grave, because it was the finest thing she owned. It lies under the earth with her. She may dig it up, or not."
+          }
+        }
+      },
+      {
+        "key": "Nearby: What is within a day",
         "die": 12,
         "rows": {
           "1": {
-            "hp": 30,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 0
-              }
-            ],
-            "text": "CLEAN AND QUIET. No alarm. The cabal thinks she died in her cell, or hasn't checked yet."
+            "dangerAdd": 1,
+            "text": "ORC SMOKE. A cookfire's smoke three ridges east: five orcs of the Spine, felling timber closer to the glade each year. They don't know the glade is there. Askyl hates them, and they have axes."
           },
           "2": {
-            "hp": 28,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 1
-              }
-            ],
-            "text": "CLEAN, BUT SEEN. Out without a fight, but a servant or apprentice saw the empty cell before dawn. The cabal knows she's out; not who took her."
+            "text": "A THUNDERBEAST HUNTING PARTY, three of them and a boy on his first hunt, moving through two days west. They know of an old moon-woman in the deep wood and leave her alone."
           },
           "3": {
-            "hp": 22,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 2
-              }
-            ],
-            "exhaustion": 1,
-            "text": "A CHASE. An alarm, a run through Luskan's streets, a boat or a wall. The cabal knows she's out and roughly which way."
+            "text": "THE DWARF SMITH'S APPRENTICE, Bruni, a young shield-dwarf, who comes with bread and news because the smoke from the glade stopped. She is the one person Askyl can ask about the world, and she will tell the truth, and enjoy it."
           },
           "4": {
-            "hp": 18,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 3
-              },
-              {
-                "name": "The Eighty Years",
-                "add": 1
-              }
-            ],
-            "text": "BLOODY. A fight in the lower levels. Two of her rescuers died; one was taken alive. The cabal knows who took her."
+            "text": "A LOST TRAPPER with a broken leg, half a day away, who has been crying out for two days. Honest, frightened, and he has seen her glow."
           },
           "5": {
-            "hp": 14,
-            "exhaustion": 1,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 3
-              },
-              {
-                "name": "The Eighty Years",
-                "add": 1
-              }
-            ],
-            "text": "FIRE. Her reservoir went off during the rescue; a lab burned, notes and bodies with it. The cabal knows exactly what she can do now, and wants it back more than ever."
+            "text": "A RANGER OF THE EMERALD ENCLAVE, Teodric Vale, who knew Aelinthe's name and has come to ask her something. He is too late. He is not a fool, and he saw the glade's ward fade on his way in."
           },
           "6": {
-            "hp": 20,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 2
-              }
-            ],
-            "text": "HALF DONE. They got her and lost everything else: the cabal's notes stayed behind, and so did one rescuer's courage. The cabal knows she's out."
+            "text": "A MIRABAR TIMBER CREW at the forest's edge, six honest men with oxen and a foreman who would trade salt and iron for venison. They have never seen an elf this close."
           },
           "7": {
-            "hp": 26,
+            "text": "THE GLADE'S FEY pay their respects: a dryad of the old oak and a handful of sprites, quiet, curious about Drizzle, and not sure what Askyl is now that Aelinthe is gone."
+          },
+          "8": {
+            "text": "AN ORDINARY WOLF, lame, who has come to the glade's edge to die or be healed. Wolves treat her as one of their own, and a pack is a day behind her."
+          },
+          "9": {
+            "text": "TWO PILGRIMS OF SEHANINE, elves, who have walked from the coast to see Aelinthe before the end. Askyl has to tell them. They carry news from the outside and a gift for the old woman."
+          },
+          "10": {
+            "text": "A TRADER'S WAGON, broken at the ford two days south on the Lurkwood road: a woman named Hanna Pell and her half-grown son. The first strangers Askyl will have seen in years."
+          },
+          "11": {
+            "text": "NOTHING. The wood is quiet and keeps its own counsel. The quiet is the thing."
+          },
+          "12": {
+            "dangerAdd": 1,
+            "text": "A STRANGE OLD WOMAN at the glade's edge, who says she is Aelinthe's sister. She isn't. She is a green hag, patient and curious, and she has smelled the death in the wood. She wants to talk, not yet to fight."
+          }
+        }
+      },
+      {
+        "key": "Raid: Who the orcs were",
+        "die": 6,
+        "rows": {
+          "1": "The Many-Arrows war band, sixty strong, under Chief Gorrak Redhand. Gorrak is long dead of age; his grandson leads a band that still tells the story of the white wolves.",
+          "2": "A hungry band driven out of the Spine by a bitter winter, who raided the Lurkwood for food and found a pack in the way. Their descendants still hunt there.",
+          "3": "Orcs of a shaman called Urzag One-Eye, who died of a fever. His tribe has forgotten why they hate the white wolves. Askyl hasn't.",
+          "4": "A band hired by a Mirabar timber baron to clear a stretch of the Lurkwood, who is dead now. Orcs did the killing; a human paid for it, and his family still owns the land.",
+          "5": "A raid for plunder: the pack's silver and steel-work, made at the Mithral Hall forge. Some of those blades were sold south and are still being found.",
+          "6": "Orcs led by a shaman who heard the nexus in his dreams. They came for the glade, not for the pack; the pack was in the way. The shaman's order may still be looking."
+        }
+      },
+      {
+        "key": "Nexus: What it is",
+        "die": 6,
+        "rows": {
+          "1": "A confluence of old elven ley-lines from before Myth Drannor fell, a knot where moonlight and old magic pool.",
+          "2": "A fallen star's heart, buried under the glade; the moon's light sinks into it and comes up changed.",
+          "3": "A fey crossing, sealed long ago, a thin place toward the Feywild that a moon-rite can still open a crack.",
+          "4": "The resting place of an elven archmage who became the wood. Something in it knows Askyl and likes her.",
+          "5": "A well of the Weave itself, a quiet fountain of raw magic that Sehanine's first priests learned to carry water from.",
+          "6": "A moon-well of Sehanine, older than the faith, a place the goddess's eye rests on. What she does for a dying child, she does with her whole attention."
+        }
+      },
+      {
+        "key": "Nexus: What stirs",
+        "die": 8,
+        "rows": {
+          "1": "Quiet. It sleeps, and sleep is a kind of watching.",
+          "2": "Weakening. The ward Aelinthe kept on the glade will fade in a tenday, and whatever it kept away will notice.",
+          "3": "Pulsing with every full moon. Her markings answer. Not dangerous yet.",
+          "4": "It remembers Aelinthe's voice, and speaks it once to Askyl at the grave: a single sentence, kind, and unfinished.",
+          "5": "Drawing. People far away dream of a silver glade; some of them wake and start walking.",
+          "6": "Waking: it wants a keeper, and it has chosen. It will not push, but it will not let go.",
+          "7": "Sending her dreams of roads: the way it wants her to go, as a place on the map she hasn't seen.",
+          "8": "A seam. Below the glade is a door Aelinthe kept shut, and it has loosened."
+        }
+      },
+      {
+        "key": "Notice: Who has already noticed",
+        "die": 8,
+        "rows": {
+          "1": {
+            "text": "Nobody. The world has not looked at the Lurkwood in a long time."
+          },
+          "2": {
             "clocks": [
               {
-                "name": "The Tower's Hunt",
+                "name": "Moonlight Noticed",
                 "set": 1
               }
             ],
-            "text": "A BARGAIN IN THE DARK. Someone inside opened a door for them, for a price her rescuers haven't told her. The cabal doesn't know yet; that person does."
-          },
-          "8": {
-            "hp": 12,
-            "conditions": [
-              "Poisoned (the cabal's drugs, until a long rest)"
-            ],
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 2
-              }
-            ],
-            "text": "THEY TOOK HER MID-EXPERIMENT. Pulled off the table, half-drugged, her reservoir drained. She remembers little of the escape. The cabal knows she's out; they were in the room."
-          },
-          "9": {
-            "hp": 40,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 0
-              }
-            ],
-            "text": "SMOOTH AND KIND. A healer waited with broth and a clean bed, nobody was hurt, and the way out was planned to the last turn. The cabal doesn't know yet."
-          },
-          "10": {
-            "hp": 22,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 2
-              },
-              {
-                "name": "The Eighty Years",
-                "add": 1
-              }
-            ],
-            "text": "A MARTYR. The rescuers' leader died carrying her out, shielding her with their body. The cabal knows who died; her rescuers' side is grieving, and someone will blame her."
-          },
-          "11": {
-            "hp": 10,
-            "exhaustion": 1,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 4
-              }
-            ],
-            "text": "THEY WERE WAITING. The cabal had a diviner on the stairs and an ambush at the quay. She was run down and cut, and her rescuers scattered. The cabal knows exactly who helped, and where she went."
-          },
-          "12": {
-            "hp": 24,
-            "clocks": [
-              {
-                "name": "The Tower's Hunt",
-                "set": 3
-              }
-            ],
-            "text": "A TRACE LEFT BEHIND. She carries something the rescuers don't know about (a tag sewn into the hem, a brand under the amulet's chain) and the cabal can find her by it until someone finds it. DM: she is not told; the Hunt moves faster until it's found."
-          }
-        }
-      },
-      {
-        "key": "Rescue: her blades",
-        "die": 6,
-        "rows": {
-          "1": {
-            "gear": [
-              {
-                "items": [
-                  "Scimitar +1",
-                  "Shortsword +1",
-                  "Blue mantle"
-                ],
-                "where": "held by her rescuers"
-              }
-            ],
-            "text": "Her rescuers grabbed her blades and the blue mantle from the cabal's trophy shelf. They're keeping them until they trust her."
-          },
-          "2": {
-            "gear": [
-              {
-                "items": [
-                  "Scimitar +1",
-                  "Shortsword +1",
-                  "Blue mantle"
-                ],
-                "where": "carried"
-              }
-            ],
-            "text": "Her rescuers grabbed her blades and the blue mantle, and gave them straight back to her."
+            "text": "The Emerald Enclave: druids felt the glade's ward dim, and a ranger is on his way."
           },
           "3": {
-            "gear": [
+            "clocks": [
               {
-                "items": [
-                  "Scimitar +1",
-                  "Shortsword +1",
-                  "Blue mantle"
-                ],
-                "where": "Host Tower, the cabal's trophy shelf"
+                "name": "Moonlight Noticed",
+                "set": 1
               }
             ],
-            "text": "Her blades and the blue mantle are still on the cabal's trophy shelf in the Host Tower's lower levels."
+            "text": "Sehanine's faithful, far away, felt a long prayer end. A pilgrim is coming."
           },
           "4": {
-            "gear": [
+            "clocks": [
               {
-                "items": [
-                  "Scimitar +1",
-                  "Shortsword +1",
-                  "Blue mantle"
-                ],
-                "where": "a collector in Neverwinter"
+                "name": "Moonlight Noticed",
+                "set": 2
               }
             ],
-            "text": "The cabal sold her blades and the blue mantle years ago, to a collector of elven work in Neverwinter."
+            "text": "A Brotherhood diviner in Luskan felt a spike of old magic from the Lurkwood, and wrote it down. No names, no plan, but the note exists."
           },
           "5": {
-            "gear": [
+            "clocks": [
               {
-                "items": [
-                  "Scimitar +1"
-                ],
-                "where": "worn by the cabal's leader"
-              },
-              {
-                "items": [
-                  "Shortsword +1",
-                  "Blue mantle"
-                ],
-                "where": "Host Tower, the cabal's trophy shelf"
+                "name": "Moonlight Noticed",
+                "set": 1
               }
             ],
-            "text": "The cabal's leader wears her scimitar as a trophy; the shortsword and mantle are on the trophy shelf in the Tower."
+            "text": "A Harper scout logged 'white wolves again?' a year ago and was laughed at. He is still wondering."
           },
           "6": {
-            "gear": [
+            "clocks": [
               {
-                "items": [
-                  "Scimitar +1",
-                  "Shortsword +1"
-                ],
-                "where": "destroyed"
-              },
-              {
-                "items": [
-                  "Blue mantle"
-                ],
-                "where": "carried"
+                "name": "Moonlight Noticed",
+                "set": 2
               }
             ],
-            "text": "Her blades were melted down long ago for their steel. The blue mantle survived, thrown in a crate of 'specimen effects' her rescuers grabbed."
-          }
-        }
-      },
-      {
-        "key": "Cabal: who they were",
-        "die": 6,
-        "rows": {
-          "1": "FOUR. Leader: Vessaly Crane, a transmuter, patient, always gloved, called the wolves 'the material'. Halvard Brisk, a necromancer who kept the records. Ossian Tell, an abjurer who made the amulets. Pim Dacre, an apprentice then, who did the holding down.",
-          "2": "FIVE. Leader: Corvin Ashdown, a transmuter who talked to the wolves like pets. Mara Lisk, an enchanter who tested their minds. Teodric Hale, an evoker who tested what they'd survive. Ulla Penn, who kept the notes. Jory Marsh, a young apprentice who cried the first year and stopped crying after.",
-          "3": "THREE. Leader: Auberon Sallis, a necromancer obsessed with the boundary between shapes. His sister Ilse Sallis, a transmuter. Gaius Morrow, an abjurer and the cabal's money, who never touched a wolf and watched every session.",
-          "4": "SIX, but only two did the work. Leader: Thessaly Vane, a transmuter with a soft voice. Brann Kettle, her surgeon. Four others paid for results and visited: Dorien Akers, Lucan Petty, Merrit Fane and a masked woman the others called 'the Patron'.",
-          "5": "FOUR. Leader: Quillon Marsh, an old transmuter who was already old eighty years ago and has used the work to stay alive. His three apprentices, now masters: Sabine Roe, Tavish Grell, and Harro Venn.",
-          "6": "FIVE. Leader: Ismene Calloway, an abjurer who wanted wards that eat spells. Otto Krane, a transmuter. Lys Darrow, a diviner who found them. Fenn Albright, who handled the beasts. Rook, a nameless bodyguard who never spoke."
-        }
-      },
-      {
-        "key": "Cabal: what they wanted",
-        "die": 6,
-        "rows": {
-          "1": "A LIVING WARD: a creature that eats spells, bred or made, to guard the Brotherhood's return. The Accident is exactly what they wanted, and they never managed it twice.",
-          "2": "THE SHAPE: the secret of a body that changes form without losing its mind or its magic, for themselves. Lycanthropy without the curse, polymorph without the end.",
-          "3": "LONG LIFE: lythari live long and heal well; the cabal drained them to slow their own ageing. Some of them are older than they look, because of her pack.",
-          "4": "THE TOWER: the Host Tower's magical rebuilding in 1486 drew on something; part of it was drawn from the pack, through the amulets. The Tower stands partly on their deaths.",
-          "5": "A WEAPON TO SELL: shapechanging soldiers immune to divination, sold to the highest bidder. Buyers came to look; some of them are still customers.",
-          "6": "NOTHING THEY'D ADMIT: curiosity and cruelty. Their notes are full of numbers and nothing else. That is worse, and harder to prove."
-        }
-      },
-      {
-        "key": "Cabal: where they stand now",
-        "die": 6,
-        "rows": {
-          "1": "The leader sits high in the rebuilt Brotherhood, near the council; the rest still serve them. United, protected, dangerous.",
-          "2": "The leader is dead (old age or a rival); the second has taken the work and the secret. One member wants out and would trade the others for safety.",
-          "3": "Split: two still in the Tower, two left Luskan years ago and live respectable lives in other cities. None of them trust each other.",
-          "4": "The leader is alive and rising, and the Brotherhood's new masters do NOT know what the cabal did. Exposure would destroy them inside the Tower first.",
-          "5": "The Brotherhood's new masters know, and have decided to protect the cabal. The crime is the Tower's now.",
-          "6": "Only the leader and one other remain; the rest died over the years. The leader is dying and wants the work finished before the end, at any cost."
-        }
-      },
-      {
-        "key": "Pack: how they were found",
-        "die": 8,
-        "rows": {
-          "1-3": "NO TRAITOR: the cabal found them themselves, by rumour, patience and a diviner's luck.",
-          "4-8": {
-            "text": "A TRAITOR among those who knew:",
-            "sub": {
-              "die": 6,
-              "rows": {
-                "1": "a Harper, for money and a way out of debt; alive, retired, respected.",
-                "2": "a Thunderbeast shaman, for power against a rival; dead now, but his son knows.",
-                "3": "a Mithral Hall dwarf smith, for a book of rune-secrets; old, still at the forge.",
-                "4": "a Silverymoon mage who studied the pack and sold the notes; alive, and close to Taern Hornblade.",
-                "5": "a druid of a northern circle, who thought the wizards would 'study, not harm'; alive, ashamed, silent.",
-                "6": "one of the pack itself, who bargained for the others' lives and lost. Askyl doesn't know."
+            "text": "A hunting cult of Malar has scented a rare beast. They do not know what she is, only that she is worth the chase."
+          },
+          "7": {
+            "clocks": [
+              {
+                "name": "Moonlight Noticed",
+                "set": 1
               }
-            }
+            ],
+            "text": "The dwarf smith knows more than he has said. He knew the pack, and he will recognise the wolf."
+          },
+          "8": {
+            "clocks": [
+              {
+                "name": "Moonlight Noticed",
+                "set": 2
+              }
+            ],
+            "text": "The Thunderbeast shamans dreamed of a white wolf in the dark. They would welcome her, and they would ask her for a great deal."
           }
-        }
-      },
-      {
-        "key": "Pack: survivors",
-        "die": 10,
-        "rows": {
-          "1-5": "NONE. She is the last. (She doesn't know this for certain.)",
-          "6": "ONE, still caged in the Host Tower's lower levels, moved to another room before the rescue. Alive, barely, and changed.",
-          "7": "ONE, sold decades ago to a buyer in the south as a 'white wolf'. Alive, in a menagerie or an arena, and has lost the elf form.",
-          "8": "ONE escaped decades ago, half-mad, and lives wild in the Lurkwood's deep places, believing everyone else dead. The Thunderbeast have glimpsed a white wolf and called it a ghost.",
-          "9": "ONE, a pup when they were taken, who was raised by the cabal as a tame thing and now serves them, in elf form, as a hunter. They will send this one after her.",
-          "10": "TWO: one caged in the Tower, one free and hunting the cabal alone, unknown to anyone."
-        }
-      },
-      {
-        "key": "Tower: its first move",
-        "die": 6,
-        "rows": {
-          "1": "A bounty, quietly posted through hunters and trappers: 'an escaped white wolf, valuable, alive'.",
-          "2": "A cover story: a report to the Brotherhood's masters that a dangerous experimental beast escaped and must be destroyed on sight.",
-          "3": "A hunter: one skilled tracker-mage with a pack of trained hounds and her scent from the cell.",
-          "4": "Silence: they clean the lower levels, burn notes, and wait to see who talks first.",
-          "5": "Leverage: they move against whoever rescued her (a captured rescuer, a bribe, a threat to their families).",
-          "6": "An offer: a go-between brings her words: come back of her own will and the work will be 'gentler', or name her price for silence."
         }
       }
     ]
@@ -969,74 +566,74 @@
   "rs": {
     "abil": {
       "STR": -1,
-      "DEX": 7,
+      "DEX": 6,
       "CON": 2,
-      "INT": 5,
-      "WIS": -1,
+      "INT": 2,
+      "WIS": 5,
       "CHA": 1
     },
     "saves": {
       "STR": -1,
-      "DEX": 10,
+      "DEX": 9,
       "CON": 2,
-      "INT": 8,
-      "WIS": -1,
+      "INT": 5,
+      "WIS": 5,
       "CHA": 1
     },
     "skills": {
-      "Stealth": 13,
-      "Acrobatics": 13,
-      "Investigation": 11,
-      "Nature": 11,
-      "Sleight of Hand": 10,
-      "Arcana": 8,
-      "Perception": 5,
-      "Survival": 5,
-      "Insight": 2
+      "Stealth": 12,
+      "Acrobatics": 12,
+      "Perception": 11,
+      "Survival": 11,
+      "Nature": 8,
+      "Insight": 8,
+      "Sleight of Hand": 9,
+      "Investigation": 5,
+      "Arcana": 5
     },
     "tools": {
-      "Smith's tools": 10,
-      "Thieves' tools": 10
+      "Smith's tools": 12,
+      "Thieves' tools": 9
     },
-    "init": 10,
+    "init": 9,
     "passive": {
-      "Perception": 15,
-      "Investigation": 21,
-      "Insight": 12
+      "Perception": 21,
+      "Investigation": 15,
+      "Insight": 18
     },
     "attacks": [
       {
         "name": "Scimitar +1",
-        "bonus": 11,
+        "bonus": 10,
         "ability": "DEX",
-        "dmg": "1d6+8",
+        "dmg": "1d6+7",
         "type": "slashing",
         "sneak": true,
         "item": "Scimitar +1"
       },
       {
         "name": "Shortsword +1",
-        "bonus": 11,
+        "bonus": 10,
         "ability": "DEX",
-        "dmg": "1d6+8",
+        "dmg": "1d6+7",
         "type": "piercing",
         "sneak": true,
         "item": "Shortsword +1"
       },
       {
         "name": "Bite (wolf form)",
-        "bonus": 10,
+        "bonus": 9,
         "ability": "DEX",
-        "dmg": "1d6+7",
+        "dmg": "1d6+6",
         "type": "piercing",
         "sneak": true,
         "note": "Medium or smaller target: Prone (once per turn)"
       },
       {
         "name": "Unarmed strike",
-        "bonus": 10,
+        "bonus": 9,
         "ability": "DEX",
-        "dmg": "1d4+7",
+        "dmg": "1d4+6",
         "type": "bludgeoning",
         "sneak": true
       }
@@ -1116,7 +713,7 @@
           "a sick wolf in a cage for sale",
           "Lords' Alliance agents watching the gates",
           "a child who sees her eyes",
-          "someone she has met before"
+          "a priest of Sehanine who knew Aelinthe's name"
         ]
       },
       "ROAD": {
@@ -1170,9 +767,9 @@
           "a ranger of the Emerald Enclave",
           "a broken wagon and a hidden ambush",
           "an ogre who wants a toll",
-          "a merchant who once traded with the pack",
+          "a merchant who once traded with the Lurkwood",
           "deserters",
-          "something that followed her from the Tower"
+          "a pilgrim who asks the way to a moon-shrine"
         ]
       },
       "WILD": {
@@ -1222,7 +819,7 @@
           "giant spiders",
           "an ankheg",
           "trappers with steel jaws",
-          "a lost elf who knew the pack's name",
+          "an old elf who knew the pack's name",
           "a hill giant",
           "a green hag",
           "a bear and her cubs",
