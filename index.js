@@ -2,7 +2,7 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.18.1';
+const VERSION = '0.19.0';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -366,10 +366,8 @@ function buildNowText() {
         L.push(`Companion ${n}: HP ${p.hp ?? '?'}/${p.hpMax ?? '?'} | ${p.present ? 'present' : 'not present'}${p.mood ? ` | mood: ${p.mood}` : ''}${p.position ? ` | ${p.position}` : ''}`);
     }
     if (S.combat) {
-        const c = S.combat;
-        L.push(`COMBAT — Round ${c.round} | Initiative: ${(c.order || []).map((o) => `${o.name} ${o.init}`).join(', ')}`);
-        for (const f of c.foes || []) L.push(`Foe: ${f.name} | ${f.role || ''} | HP ${f.hp}/${f.hpMax} | ${f.stats || ''}${f.conditions ? ' | ' + f.conditions : ''} | acted: ${f.acted ? 'yes' : 'no'}`);
-        if (c.positions) L.push(`Positions: ${c.positions}`);
+        L.push(...combatNowText());
+        if (S.combat.positions) L.push(`Positions: ${S.combat.positions}`);
     }
     if (S.rs) {
         const pv = Object.entries(S.rs.passive).map(([k, v]) => `${k} ${v}`).join(', ');
@@ -674,7 +672,10 @@ const SCAR_FAIL_NOTE = (name) => `SCAR SAVE FAILED: ${name}. Its response takes 
 function normRollSheet(r) {
     const o = { abil: {}, saves: {}, skills: {}, tools: {}, init: 0, passive: {}, attacks: [], sneak: '', critMin: 20, elvenAccuracy: false, luckyRes: 'Lucky', autoAdv: [], autoDis: [], againstMe: [], ...(r || {}) };
     for (const k of ['abil', 'saves', 'skills', 'tools', 'passive']) o[k] = Object.fromEntries(Object.entries(o[k] || {}).filter(([a]) => String(a).trim()).map(([a, b]) => [String(a).trim(), Number(b) || 0]));
-    o.attacks = (Array.isArray(o.attacks) ? o.attacks : []).filter((a) => a && String(a.name || '').trim()).map((a) => ({ name: String(a.name).trim(), bonus: Number(a.bonus) || 0, ability: String(a.ability || 'DEX').toUpperCase().slice(0, 3), dmg: String(a.dmg || '').trim(), type: String(a.type || ''), sneak: !!a.sneak, note: String(a.note || ''), item: String(a.item || '').trim() }));
+    o.attacks = (Array.isArray(o.attacks) ? o.attacks : []).filter((a) => a && String(a.name || '').trim()).map((a) => ({ name: String(a.name).trim(), bonus: Number(a.bonus) || 0, ability: String(a.ability || 'DEX').toUpperCase().slice(0, 3), dmg: String(a.dmg || '').trim(), type: String(a.type || ''), sneak: !!a.sneak, note: String(a.note || ''), item: String(a.item || '').trim(), mastery: String(a.mastery || '').trim().toLowerCase(), onHit: String(a.onHit || '').trim().toLowerCase(), ranged: !!a.ranged }));
+    o.ac = Number(o.ac) || 0;
+    o.resist = (Array.isArray(o.resist) ? o.resist : String(o.resist || '').split(/[,;]/)).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
+    o.reactions = (Array.isArray(o.reactions) ? o.reactions : []).filter((x) => x && String(x.name || '').trim()).map((x) => ({ name: String(x.name).trim(), kind: ['halve', 'ac', 'reduce', 'counter'].includes(x.kind) ? x.kind : 'halve', value: Number(x.value) || 0, dice: String(x.dice || ''), res: String(x.res || ''), item: String(x.item || ''), maneuver: String(x.maneuver || ''), melee: !!x.melee, auto: x.auto === undefined ? 3 : Number(x.auto), bonus: Number(x.bonus) || 0, store: String(x.store || '') }));
     for (const k of ['autoAdv', 'autoDis', 'againstMe']) o[k] = (Array.isArray(o[k]) ? o[k] : []).filter((x) => x && String(x.on || '').trim()).map((x) => ({ on: String(x.on).trim(), why: String(x.why || ''), item: String(x.item || '').trim() }));
     o.init = Number(o.init) || 0;
     o.critMin = Number(o.critMin) || 20;
@@ -840,12 +841,26 @@ function performRoll(req, opts = {}) {
     needState();
     if (!S.rs) throw new Error('No roll sheet yet: open 🎲 → ✏️ Roll sheet.');
     const t = rollTarget(req.kind, req.name);
-    const key = req.id ? `ask:${req.id}` : `free:${anchorKey()}:${t.key}`;
+    let key = req.id ? `ask:${req.id}` : `free:${anchorKey()}:${t.key}`;
     const log = rollLog();
+    // In a fight her blades swing more than once a turn: unasked attacks at a target each get their own number (at most 5 a turn).
+    if (!req.id && t.kind === 'attack' && S.combat && (opts.targets || []).some(Boolean)) {
+        const n = Object.keys(log).filter((k) => k.startsWith(`${key}#`)).length;
+        if (n >= 5) throw new Error('Five unasked attacks already this turn. Send your turn to the DM.');
+        key = `${key}#${n + 1}`;
+    }
     if (log[key]) return { ...log[key], locked: true };
     const lk = opts.lucky ? findRes(S.rs.luckyRes || 'Lucky') : null;
     if (opts.lucky && (!lk || S.res[lk].cur <= 0)) throw new Error('No Luck Points left.');
     const av = advFor(t, req, !!opts.lucky);
+    const exh0 = 2 * (S.pc.exhaustion || 0);
+    if (t.kind === 'attack' && S.combat && ((opts.targets || []).some(Boolean) || req.target || (req.targets || []).length)) {
+        const { results, notes } = resolveAttacks(t, req, opts, { A: av.A, D: av.D, exh: exh0 });
+        if (lk) S.res[lk].cur -= 1;
+        const rec = { key, id: req.id || '', kind: 'attack', label: t.label, mod: t.mod, exh: exh0, adv: 'per', A: [], D: [], ea: false, lucky: !!lk, untrained: false, dc: null, hiddenDc: false, vs: '', reason: req.reason || '', asked: !!req.id, at: new Date().toISOString(), day: S.scene.day, results, targeted: true, notes };
+        log[key] = rec; pruneRollLog(); acceptRoll(rec);
+        return rec;
+    }
     const ea = av.net === 'adv' && t.kind === 'attack' && S.rs.elvenAccuracy && EA_ABIL.includes(t.ability);
     const count = t.kind === 'attack' ? Math.max(1, Math.min(4, Number(req.count) || 1)) : 1;
     const exh = 2 * (S.pc.exhaustion || 0);
@@ -889,6 +904,18 @@ function acceptRoll(rec) {
 }
 
 function rollText(r, forPlayer = false) {
+    if (r.kind === 'note') return `${r.label}: ${r.text}`;
+    if (r.targeted) {
+        const parts = r.results.map((a, i) => {
+            const adv = a.adv === 'adv' ? ` (advantage${a.ea ? ' + Elven Accuracy' : ''}: ${a.A.join(', ')})` : a.adv === 'dis' ? ` (disadvantage: ${a.D.join(', ')})` : a.A?.length && a.D?.length ? ' (advantage and disadvantage cancel)' : '';
+            let s = `#${i + 1} → ${a.target}${adv}: ${a.dice.length > 1 ? `[${a.dice.join(', ')}] → ${a.kept}` : a.kept} ${sgn(r.mod)}${r.exh ? ` −${r.exh} exhaustion` : ''}${a.extra ? ` ${a.extra}` : ''} = ${a.total}${forPlayer ? '' : ` vs AC ${a.ac}`} — `;
+            if (a.shield) s += `${forPlayer ? 'it throws up a shimmering ward: MISS' : `${a.shield}: MISS`}`;
+            else if (!a.hit) s += a.fumble ? 'natural 1: MISS' : 'MISS';
+            else s += `${a.crit ? 'CRIT' : 'HIT'}, ${a.applied} ${a.dmg?.type || ''} (${a.dmg?.text || ''}${a.crit ? '; dice and modifiers doubled, Sneak dice once' : ''})${a.dmg?.sneakNote && !a.crit ? `; ${a.dmg.sneakNote}` : ''} → ${forPlayer ? a.after : a.harm}`;
+            return s;
+        });
+        return `${r.label}${r.lucky ? ' [Luck Point spent]' : ''}: ${parts.join(' · ')}${!forPlayer && r.notes?.length ? `\n  ${r.notes.join('\n  ')}` : ''}${r.asked ? '' : ' [the player rolled it unasked]'}`;
+    }
     const advTag = r.adv === 'adv' ? ` (advantage${r.ea ? ' + Elven Accuracy' : ''}: ${r.A.join(', ')})` : r.adv === 'dis' ? ` (disadvantage: ${r.D.join(', ')})` : r.A.length && r.D.length ? ` (advantage and disadvantage cancel: ${[...r.A, ...r.D].join(', ')})` : '';
     const parts = r.results.map((a, i) => {
         let s = `${r.results.length > 1 ? `#${i + 1}: ` : ''}${a.dice.length > 1 ? `[${a.dice.join(', ')}] → ${a.kept}` : a.kept} ${sgn(r.mod)}${r.exh ? ` −${r.exh} exhaustion` : ''}${a.extra ? ` ${a.extra}` : ''} = ${a.total}`;
@@ -907,7 +934,7 @@ function rollText(r, forPlayer = false) {
     return `${r.label}${advTag}${r.lucky ? ' [Luck Point spent]' : ''}${r.untrained ? ' [untrained]' : ''}: ${parts.join(' · ')}${r.vs && !forPlayer ? ` | vs ${r.vs}` : ''}${r.asked ? '' : ' [the player rolled it unasked]'}`;
 }
 
-const pendingText = (p) => `${p.kind === 'initiative' ? 'Initiative' : p.kind === 'save' ? (abilKey(p.name) ? `${abilKey(p.name)} save` : p.name) : p.name}${p.kind === 'attack' ? ` attack${(p.count || 1) > 1 ? ` ×${p.count}` : ''}` : ''}${p.adv && p.adv !== 'none' ? ` (${p.adv}${p.adv_why ? ': ' + p.adv_why : ''})` : ''}${p.dc && !p.hidden_dc ? ` DC ${p.dc}` : ''}${p.vs ? ` vs ${p.vs}` : ''}`;
+const pendingText = (p) => `${p.kind === 'initiative' ? 'Initiative' : p.kind === 'save' ? (abilKey(p.name) ? `${abilKey(p.name)} save` : p.name) : p.name}${p.kind === 'attack' ? ` attack${(p.count || 1) > 1 ? ` ×${p.count}` : ''}${p.targets?.length ? ` on ${p.targets.join(', ')}` : p.target ? ` on ${p.target}` : ''}` : ''}${p.adv && p.adv !== 'none' ? ` (${p.adv}${p.adv_why ? ': ' + p.adv_why : ''})` : ''}${p.dc && !p.hidden_dc ? ` DC ${p.dc}` : ''}${p.vs ? ` vs ${p.vs}` : ''}`;
 
 // The DM's dice: one pool per player message, made by the engine and kept, so a swipe gets the same dice
 // and every NPC roll can be checked afterwards.
@@ -1028,7 +1055,22 @@ function buildEncounter(a = {}) {
     out.push(`TWIST d12 ${tw}${twist ? ` = ${twist}` : ''}`);
     const crs = [...new Set(comps.join('+').split('+').map((x) => x.split('x').pop()))].sort((x, y) => crNum(x) - crNum(y));
     out.push('STAT ROWS for this Threat (use the composition\'s): ' + crs.map((c) => { const r = crRow(c); return `CR ${c}: AC ${r.ac} HP ${r.hp} atk +${r.atk} ${r.attacks} DC ${r.dc} init +${r.init} CON +${r.con} PP ${r.pp}, trained skill +${r.trained} (expert +${r.expert})`; }).join(' || '));
-    const summary = `${who || `WHO ${wr}`} | ${type || 'type ?'} | Threat ${threat} ${band[2]} | ${COMP_NAMES[cr - 1]} ${comps[cr - 1]} | Edge: ${edges.map((e) => e.replace(/^d8 \d+: /, '').split(':')[0]).join(', ') || 'none'} | ${doing || `doing ${dr}`} | twist: ${twist || tw}`;
+    // Casters: a real chance that one of them works magic. A WHO that is plainly a caster always is.
+    const whoText = `${who} ${a.who_hint || ''}`;
+    const cChance = CASTER_WORDS.test(whoText) ? 100 : 30 + (threat >= 9 ? 15 : 0);
+    const cRoll = d(100);
+    let casterType = '';
+    if (cRoll <= cChance) {
+        const ct = d(6); casterType = ct <= 2 ? 'arcane' : ct <= 4 ? 'divine' : ct === 5 ? 'primal' : 'occult';
+        if (/\b(priest|cleric|cult|acolyte|oracle)/i.test(whoText)) casterType = 'divine';
+        else if (/\b(shaman|druid|hag)/i.test(whoText)) casterType = 'primal';
+        else if (/\b(warlock|witch)/i.test(whoText)) casterType = 'occult';
+        else if (/\b(mage|wizard|brotherhood|apprentice|diviner|necromancer|sorcer)/i.test(whoText)) casterType = 'arcane';
+        const topCr = crs[crs.length - 1];
+        out.push(`CASTER d100 ${cRoll} vs ${cChance}: YES, one of them is a ${CASTER_TYPES[casterType].label}. Give that role to the leader or the strongest (dm_combat start foes[].caster "${casterType}"); the engine gives the spells by its CR (at CR ${topCr}: ${kitText(casterKit(casterType, topCr))}). Show it in how they look and act before the fight if she can see them.`);
+    } else out.push(`CASTER d100 ${cRoll} vs ${cChance}: no spellcaster among them.`);
+    S.meta.encCaster = casterType;
+    const summary = `${who || `WHO ${wr}`} | ${type || 'type ?'} | Threat ${threat} ${band[2]} | ${COMP_NAMES[cr - 1]} ${comps[cr - 1]}${casterType ? ` | caster: ${casterType}` : ''} | Edge: ${edges.map((e) => e.replace(/^d8 \d+: /, '').split(':')[0]).join(', ') || 'none'} | ${doing || `doing ${dr}`} | twist: ${twist || tw}`;
     S.scene.encounter = summary;
     S.recent.encounters.unshift(who || summary); S.recent.encounters.splice(3);
     if (twist) { S.recent.twists.unshift(twist); S.recent.twists.splice(3); }
@@ -1668,18 +1710,21 @@ const TOOLS = [
     {
         name: 'dm_combat',
         displayName: 'Combat',
-        description: 'Track a fight. action: start (foes: [{name, role, cr, morale}]: each foe\'s row comes from its cr, or from its dm_person build if it has one; hp only if it differs. order: [{name, init}] is optional: the engine rolls initiative for any foe not in it, and takes the PC\'s from their engine Initiative roll; ask for that roll with dm_check first). A fight needs an encounter built with dm_encounter, or foes who all have builds on record; otherwise pass unbuilt_reason. foe (update one foe: name, hp_change, conditions, acted), round (advance the round; clears acted), positions (text), end (fight over). Use dm_status for the PC\'s and companions\' HP.',
+        description: 'Run a fight. The engine does the arithmetic: hits, damage, HP, who is down, morale, reactions. You decide what everyone tries and tell the story. action start: foes [{name, role, cr, morale, caster, surprised, asleep, alert}]; repeated names are numbered (Orc 1, Orc 2...), each rolls its own initiative; caster (arcane|divine|primal|occult) gives a foe spells by its CR; surprised/asleep/alert set surprise by hand, otherwise her fresh Stealth roll is compared to each passive Perception. Needs a built encounter (dm_encounter), foes with builds, or unbuilt_reason. attack: a foe or companion attacks (name, target: the PC by default, a companion or a foe; count defaults to its row; adv/adv_why; reach melee|ranged; weapon; type; damage to override). cast: a caster foe casts (name, spell, targets). area: a save effect on several (source, what, targets, save, dc, damage, half, type, condition; use: a limited use to spend, e.g. "Drizzle: Nexus Lightning"; spell_level if she could Counterspell it). foe: change one foe by hand (name; hp_change, conditions, fled, acted, note) for what the engine does not do. round: next round. positions: text. end: fight over. Her own attacks are never here: ask with dm_check attack (with target).',
         properties: {
-            action: { type: 'string', enum: ['start', 'foe', 'round', 'positions', 'end'] },
+            action: { type: 'string', enum: ['start', 'attack', 'cast', 'area', 'foe', 'round', 'positions', 'end'] },
             order: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, init: { type: 'integer' } } } },
-            foes: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, role: { type: 'string' }, cr: { type: 'string' }, hp: { type: 'integer' }, morale: { type: 'integer' }, stats: { type: 'string', description: 'extra notes: features, Edge' } } } },
-            name: { type: 'string' }, hp_change: { type: 'integer' }, conditions: { type: 'string' }, acted: { type: 'boolean' }, positions: { type: 'string' }, unbuilt_reason: { type: 'string' },
+            foes: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, role: { type: 'string' }, cr: { type: 'string' }, hp: { type: 'integer' }, morale: { type: 'integer' }, stats: { type: 'string', description: 'extra notes: features, Edge, "resist fire"' }, caster: { type: 'string', enum: ['arcane', 'divine', 'primal', 'occult'] }, surprised: { type: 'boolean' }, asleep: { type: 'boolean' }, alert: { type: 'boolean' } } } },
+            name: { type: 'string' }, target: { type: 'string' }, targets: { type: 'array', items: { type: 'string' } }, count: { type: 'integer' },
+            adv: { type: 'string', enum: ['advantage', 'disadvantage', 'none'] }, adv_why: { type: 'string' }, reach: { type: 'string', enum: ['melee', 'ranged'] }, weapon: { type: 'string' }, damage: { type: 'string' }, type: { type: 'string' },
+            spell: { type: 'string' }, source: { type: 'string' }, what: { type: 'string' }, save: { type: 'string' }, dc: { type: 'integer' }, half: { type: 'boolean' }, condition: { type: 'string' }, use: { type: 'string' }, spell_level: { type: 'integer' },
+            hp_change: { type: 'integer' }, conditions: { type: 'string' }, acted: { type: 'boolean' }, fled: { type: 'boolean' }, note: { type: 'string' }, positions: { type: 'string' }, unbuilt_reason: { type: 'string' },
         },
         required: ['action'],
         action: (a) => {
             needState();
             if (a.action === 'start') {
-                const specs = Array.isArray(a.foes) ? a.foes : [];
+                const specs = uniqueNames((Array.isArray(a.foes) ? a.foes : []).filter((f) => f && f.name));
                 if (!specs.length) throw new Error('No foes given.');
                 const foes = []; const missing = [];
                 for (const f of specs) {
@@ -1688,36 +1733,62 @@ const TOOLS = [
                     if (!b && f.cr !== undefined && f.cr !== '') b = buildFromCr(f.cr);
                     if (!b) { missing.push(f.name); continue; }
                     const hp = Number(f.hp) || b.hp || 1;
-                    foes.push({ name: f.name, role: f.role || '', hp, hpMax: hp, build: b, morale: f.morale ?? null, stats: `${buildLine(b)}${f.morale ? ` | morale ${f.morale}` : ''}${f.stats ? ` | ${f.stats}` : ''}`, acted: false });
+                    const foe = { name: f.name, role: f.role || '', hp, hpMax: hp, ac: b.ac || 10, build: b, morale: f.morale ?? null, stats: `${buildLine(b)}${f.morale ? ` | morale ${f.morale}` : ''}${f.stats ? ` | ${f.stats}` : ''}`, note: f.stats || '', acted: false, conditions: '' };
+                    if (f.caster) { foe.kit = casterKit(f.caster, b.cr ?? f.cr ?? 1); const sv = CASTER_TYPES[f.caster].save; foe.build.saves = { ...(foe.build.saves || {}), [sv]: Math.max(foe.build.saves?.[sv] ?? 0, crPB(crNum(b.cr ?? 1)) + 2) }; }
+                    foes.push(foe);
                 }
                 if (missing.length) throw new Error(`No numbers for: ${missing.join(', ')}. Give each foe a cr from the built encounter's composition, or record their build with dm_person first.`);
                 const known = specs.every((f) => { const k = findPerson(f.name || ''); return k && S.people[k].build; });
                 if (!S.scene.encounter && !known && !a.unbuilt_reason) throw new Error('No encounter is built. Violence is rolled, never chosen: call dm_encounter build first, then start the fight with its foes. Only if the fight cannot wait for that (the PC attacks someone already in the scene), pass unbuilt_reason.');
+                const extra = [];
+                // the encounter rolled a caster and none was named: the strongest foe gets the spells
+                const ec = S.meta.encCaster;
+                if (ec && !foes.some((f) => f.kit)) {
+                    const top = [...foes].sort((x, y) => crNum(y.build.cr || 0) - crNum(x.build.cr || 0))[0];
+                    top.kit = casterKit(ec, top.build.cr ?? 1);
+                    extra.push(`The encounter rolled a caster: ${top.name} has the spells.`);
+                }
+                S.meta.encCaster = '';
                 const order = (a.order || []).filter((o) => o && o.name).map((o) => ({ name: o.name, init: Number(o.init) || 0 }));
                 const lines = [];
-                for (const f of foes) if (!order.some((o) => norm(o.name) === norm(f.name))) { const r = d(20); order.push({ name: f.name, init: r + (f.build.init || 0) }); lines.push(`${f.name} init d20 ${r} ${sgn(f.build.init || 0)} = ${r + (f.build.init || 0)}`); }
-                const pcInit = [...S.rolls].reverse().find((r) => r.kind === 'initiative' && r.fresh);
+                for (const f of foes) if (!order.some((o) => norm(o.name) === norm(f.name))) { const r = d(20); order.push({ name: f.name, init: r + (f.build.init || 0) }); lines.push(`${f.name} d20 ${r} ${sgn(f.build.init || 0)} = ${r + (f.build.init || 0)}`); }
+                const pcInit = [...S.rolls].reverse().find((r) => r.kind === 'initiative' && r.fresh) || [...S.rolls].reverse().find((r) => r.kind === 'initiative');
                 const pcName = S.pc.name;
                 if (pcInit && !order.some((o) => norm(o.name) === norm(pcName))) order.push({ name: pcName, init: pcInit.results[0].total });
+                for (const [n, p] of Object.entries(S.people)) if (p.companion && p.present && p.build?.init !== undefined && !order.some((o) => norm(o.name) === norm(n))) { const r = d(20); order.push({ name: n, init: r + p.build.init }); lines.push(`${n} d20 ${r} ${sgn(p.build.init)} = ${r + p.build.init}`); }
                 const pcIn = order.some((o) => norm(o.name) === norm(pcName));
-                S.combat = { round: 1, order: order.sort((x, y) => (y.init || 0) - (x.init || 0)), foes, positions: a.positions || '' };
+                S.combat = { round: 1, order: order.sort((x, y) => (y.init || 0) - (x.init || 0)), foes, positions: a.positions || '', incoming: [], morale: {}, vex: '', hidden: false, pcAttacked: false };
+                const sur = surpriseFor(foes, specs);
+                if (sur.stealth !== null && foes.some((f) => f.surprised)) S.combat.hidden = true;
                 S.scene.encounter = '';
                 ledger(`Combat started: ${foes.map((f) => f.name).join(', ')}${a.unbuilt_reason ? ` (unbuilt: ${a.unbuilt_reason})` : ''}`);
-                return `Combat started. Initiative: ${S.combat.order.map((o) => `${o.name} ${o.init}`).join(', ')}.${lines.length ? `\nRolled by the engine: ${lines.join('; ')}.` : ''}${pcIn ? '' : `\n${pcName} has no initiative yet: ask for it with dm_check (initiative). The engine puts it into the order when it is rolled.`}\nFoes: ${foes.map((f) => `${f.name} [${f.stats}]`).join(' || ')}`;
+                return [`Combat started. Order: ${S.combat.order.map((o) => `${o.name} ${o.init}`).join(', ')}.`, lines.length ? `Initiative rolled by the engine: ${lines.join('; ')}.` : '', pcIn ? '' : `${pcName} has no initiative yet: ask for it with dm_check (initiative). The engine puts it into the order when it is rolled.`, sur.lines.length ? `Surprise: ${sur.lines.join('; ')}.` : 'Surprise: nobody marked; if she struck from hiding, give surprised/asleep per foe next time, or ask her Stealth before starting.', ...extra, `Foes: ${foes.map((f) => `${f.name} [${f.stats}${f.hp !== f.build.hp ? ` | HP ${f.hp}` : ''}${f.kit ? ` | ${kitText(f.kit)}` : ''}]`).join(' || ')}`, 'Her attacks: dm_check attack with a target. Foes and companions: dm_combat attack / cast / area. The engine applies the results.'].filter(Boolean).join('\n');
             }
             if (!S.combat) throw new Error('No combat in progress.');
+            if (a.action === 'attack') return attackFrom(a);
+            if (a.action === 'cast') return castFrom(a);
+            if (a.action === 'area') return areaEffect(a);
             if (a.action === 'foe') {
-                const f = S.combat.foes.find((x) => norm(x.name) === norm(a.name)) || S.combat.foes.find((x) => norm(x.name).includes(norm(a.name)));
-                if (!f) throw new Error(`No foe "${a.name}".`);
+                const f = findFoe(a.name);
                 if (a.hp_change) f.hp = Math.max(0, Math.min(f.hpMax, f.hp + a.hp_change));
                 if (a.conditions !== undefined) f.conditions = a.conditions;
                 if (a.acted !== undefined) f.acted = a.acted;
-                ledger(`${f.name}: HP ${f.hp}/${f.hpMax}${f.conditions ? ', ' + f.conditions : ''}${f.hp === 0 ? ' — down' : ''}`);
-                return `${f.name} HP ${f.hp}/${f.hpMax}.`;
+                if (a.fled !== undefined) f.fled = a.fled;
+                if (a.note) f.note = a.note;
+                ledger(`${f.name}: HP ${f.hp}/${f.hpMax}${f.conditions ? ', ' + f.conditions : ''}${f.fled ? ' — fled' : f.hp === 0 ? ' — down' : ''}`);
+                const mo = moraleCheck();
+                return [`${f.name} HP ${f.hp}/${f.hpMax} (${foeState(f)})${f.conditions ? `, ${f.conditions}` : ''}.`, ...mo].join('\n');
             }
-            if (a.action === 'round') { S.combat.round += 1; S.combat.foes.forEach((f) => (f.acted = false)); ledger(`Round ${S.combat.round}`); return `Round ${S.combat.round}.`; }
+            if (a.action === 'round') {
+                const c = S.combat;
+                if (c.incoming?.length) throw new Error(`${S.pc.name} hasn't answered: ${c.incoming.map((x) => x.text).join(' | ')}. End your reply there; the round moves on after.`);
+                c.round += 1; c.foes.forEach((f) => { f.acted = false; if (c.round >= 2) f.surprised = false; }); c.hidden = false;
+                ledger(`Round ${c.round}`);
+                const waiting = c.foes.filter((f) => !foeOut(f)).map((f) => f.name);
+                return `Round ${c.round}. Order: ${c.order.map((o) => o.name).join(' → ')}. Still fighting: ${waiting.join(', ') || 'nobody'}.`;
+            }
             if (a.action === 'positions') { S.combat.positions = a.positions || ''; ledger('Positions updated'); return 'Positions updated.'; }
-            if (a.action === 'end') { ledger(`Combat ended (round ${S.combat.round})`); S.combat = null; return 'Combat over.'; }
+            if (a.action === 'end') { const left = settleIncoming(); ledger(`Combat ended (round ${S.combat.round})`); S.combat = null; return `Combat over.${left.length ? ` ${left.join(' ')}` : ''}`; }
             throw new Error('Unknown action.');
         },
     },
@@ -1733,7 +1804,7 @@ const TOOLS = [
                     properties: {
                         kind: { type: 'string', enum: ['check', 'save', 'attack', 'initiative'] }, name: { type: 'string' },
                         adv: { type: 'string', enum: ['advantage', 'disadvantage', 'none'] }, adv_why: { type: 'string' },
-                        dc: { type: 'integer' }, severity: { type: 'string', enum: ['mild', 'moderate', 'severe', 'extreme'], description: 'For a Scar save only (name the Scar in reason): how hard the scene hits. The engine sets the DC to 6/10/14/16 + current Strain; leave dc out.' }, hidden_dc: { type: 'boolean' }, vs: { type: 'string' }, count: { type: 'integer' }, sneak: { type: 'boolean' }, reason: { type: 'string' },
+                        target: { type: 'string', description: 'attack in a fight: the foe she goes for (exact name); the player may change it' }, targets: { type: 'array', items: { type: 'string' }, description: 'attack with count > 1: a target for each' }, dc: { type: 'integer' }, severity: { type: 'string', enum: ['mild', 'moderate', 'severe', 'extreme'], description: 'For a Scar save only (name the Scar in reason): how hard the scene hits. The engine sets the DC to 6/10/14/16 + current Strain; leave dc out.' }, hidden_dc: { type: 'boolean' }, vs: { type: 'string' }, count: { type: 'integer' }, sneak: { type: 'boolean' }, reason: { type: 'string' },
                     },
                     required: ['kind'],
                 },
@@ -1756,7 +1827,8 @@ const TOOLS = [
                 const t = rollTarget(kind, kind === 'initiative' ? 'init' : r.name || '');
                 const already = S.pending.find((x) => !x.thisCall && x.kind === kind && norm(x.name) === norm(kind === 'initiative' ? 'Initiative' : t.label) && (x.dc ?? null) === (Number.isInteger(r.dc) ? r.dc : null));
                 if (already) { dup.push(pendingText(already)); continue; }
-                const p = { id: `${Date.now().toString(36)}-${(++askSeq).toString(36)}-${Math.random().toString(36).slice(2, 6)}`, kind, name: kind === 'initiative' ? 'Initiative' : t.label, adv: r.adv || 'none', adv_why: r.adv_why || '', dc: Number.isInteger(r.dc) ? r.dc : null, hidden_dc: !!r.hidden_dc, vs: r.vs || '', count: kind === 'attack' ? Math.max(1, Math.min(4, r.count || 1)) : 1, sneak: r.sneak, reason: r.reason || '' };
+                const p = { id: `${Date.now().toString(36)}-${(++askSeq).toString(36)}-${Math.random().toString(36).slice(2, 6)}`, kind, name: kind === 'initiative' ? 'Initiative' : t.label, adv: r.adv || 'none', adv_why: r.adv_why || '', dc: Number.isInteger(r.dc) ? r.dc : null, hidden_dc: !!r.hidden_dc, vs: r.vs || '', count: kind === 'attack' ? Math.max(1, Math.min(4, r.count || 1)) : 1, sneak: r.sneak, reason: r.reason || '', target: r.target || '', targets: Array.isArray(r.targets) ? r.targets : [] };
+                if (kind === 'attack' && S.combat) for (const tn of [p.target, ...p.targets].filter(Boolean)) findFoe(tn, { living: true });
                 S.pending.push({ ...p, thisCall: true });
                 out.push(pendingText(p));
             }
@@ -2278,13 +2350,28 @@ async function showRolls() {
     const luck = lk ? S.res[lk].cur : 0;
     const id = `dme_roll_${Date.now()}`;
     let h = `<h3>🎲 Rolls</h3><div id="${id}">`;
+    const foeOpts = (sel) => livingFoes().map((f) => `<option value="${esc(f.name)}" ${norm(sel) === norm(f.name) ? 'selected' : ''}>${esc(f.name)} (${foeState(f)}${f.conditions ? `, ${esc(f.conditions)}` : ''})</option>`).join('');
+    const incoming = S.combat?.incoming || [];
+    if (incoming.length) {
+        h += '<h4>⚠️ Coming at you</h4>';
+        for (const inc of incoming) {
+            const rx = reactionsFor(inc);
+            const base = inc.kind === 'hit' ? 'Take it' : inc.attack || !inc.sp?.save ? 'Let it land' : `Roll the ${inc.sp.save} save (DC ${inc.dc})`;
+            h += `<div class="dme-req"><div>${esc(inc.kind === 'hit' ? `${inc.from}'s ${inc.crit ? 'critical ' : ''}hit: ${inc.dmg}${inc.type ? ' ' + inc.type : ''} damage` : inc.text)}</div><div class="dme-row">${rx.map((r) => `<div class="menu_button" data-inc="${esc(inc.id)}" data-rx="${esc(r.name)}">🛡️ ${esc(r.name)}${r.kind === 'halve' ? ' (half damage)' : r.kind === 'ac' ? ` (+${r.value} AC)` : r.kind === 'reduce' ? ` (−${esc(r.dice)})` : ''}</div>`).join('')}<div class="menu_button" data-inc="${esc(inc.id)}" data-rx="${inc.kind === 'hit' || inc.attack ? 'take' : 'save'}">${esc(base)}</div></div>${reactionUsed() ? '<span class="dme-muted">Your reaction is spent this round.</span>' : ''}</div>`;
+        }
+    }
     if (S.pending.length) {
         h += '<h4>The DM asks for</h4>';
         for (const p of S.pending) {
             const t = rollTargetSafe(p.kind, p.kind === 'initiative' ? 'init' : p.name);
-            h += `<div class="dme-req"><div class="menu_button dme-rollbtn" data-pid="${esc(p.id)}">🎲 ${esc(pendingText(p))}</div>${t ? `<span class="dme-muted">${sgn(t.mod)}${p.reason ? ' · ' + esc(p.reason) : ''}</span>` : ''}</div>`;
+            let tg = '';
+            if (p.kind === 'attack' && S.combat && livingFoes().length) {
+                const n = Math.max(1, Math.min(4, p.count || 1));
+                tg = '<div class="dme-row">' + Array.from({ length: n }, (_, i) => `<label class="dme-field"><span>Attack ${i + 1} target</span><select class="text_pole" data-tg="${esc(p.id)}">${foeOpts(p.targets?.[i] || p.target || '')}</select></label>`).join('') + '</div>';
+            }
+            h += `<div class="dme-req"><div class="menu_button dme-rollbtn" data-pid="${esc(p.id)}">🎲 ${esc(pendingText(p))}</div>${t ? `<span class="dme-muted">${sgn(t.mod)}${p.reason ? ' · ' + esc(p.reason) : ''}</span>` : ''}${tg}</div>`;
         }
-    } else h += '<p class="dme-muted">The DM hasn\'t asked for a roll. You can still roll something below; the DM sees it marked as yours.</p>';
+    } else if (!incoming.length) h += '<p class="dme-muted">The DM hasn\'t asked for a roll. You can still roll something below; the DM sees it marked as yours.</p>';
     const draft = String(document.getElementById('send_textarea')?.value || '');
     h += `<label class="dme-field"><span>What she does or says (sent to the DM with the roll; optional)</span><textarea class="text_pole" rows="2" data-o="msg" placeholder="e.g. She slips past the boy and heads for the stair.">${esc(draft)}</textarea></label>`;
     h += `<label class="dme-field dme-check"><input type="checkbox" data-o="autosend" ${autoSendOn() ? 'checked' : ''}><span>Send to the DM after rolling (no need to type "roll is in")</span></label>`;
@@ -2295,11 +2382,13 @@ async function showRolls() {
     h += `<label class="dme-field"><span>Add to damage (a maneuver die…)</span><input class="text_pole" data-o="dmgExtra" placeholder="name it: Precision 1d8"></label>`;
     h += `<label class="dme-field"><span>Sneak Attack dice spent on Cunning Strike</span><input class="text_pole dme-num" type="number" min="0" max="10" data-o="cs" value="0"></label>`;
     h += '</div>';
+    if (S.combat) h += '<div class="dme-row"><label class="dme-field dme-check"><input type="checkbox" data-o="ally"><span>An ally is next to my target (Sneak Attack without advantage)</span></label><label class="dme-field dme-check"><input type="checkbox" data-o="ko"><span>Knock out instead of kill (melee)</span></label></div>';
     h += S.pending.length ? '<details class="dme-free"><summary>Roll something else (unasked)</summary><div class="dme-row">' : '<h4>Roll something unasked</h4><div class="dme-row">';
     h += `<select class="text_pole" data-o="what"><option value="">— choose what to roll —</option>${rollTargetsForSelect().map(([g, opts]) => `<optgroup label="${esc(g)}">${opts.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</optgroup>`).join('')}</select>`;
     h += '<select class="text_pole" data-o="adv"><option value="none">straight</option><option value="advantage">advantage (you claim it)</option><option value="disadvantage">disadvantage</option></select>';
     h += '<input class="text_pole dme-num" type="number" min="1" max="4" value="1" data-o="count" title="Attacks">';
-    h += '<label class="dme-field dme-check"><input type="checkbox" data-o="sneak"><span>Ally next to the target (Sneak Attack)</span></label>';
+    if (S.combat && livingFoes().length) h += `<select class="text_pole" data-o="target" title="Target (attacks)"><option value="">— target (attacks) —</option>${foeOpts('')}</select>`;
+    else h += '<label class="dme-field dme-check"><input type="checkbox" data-o="sneak"><span>Ally next to the target (Sneak Attack)</span></label>';
     h += `<div class="menu_button" data-free>🎲 Roll</div></div>${S.pending.length ? '</details>' : ''}`;
     const recent = [...S.rolls].reverse().slice(0, 6);
     if (recent.length) h += `<h4>Recent rolls</h4><ul>${recent.map((r) => `<li>${r.fresh ? '<b>new</b> ' : ''}${esc(rollText(r, true))}</li>`).join('')}</ul>`;
@@ -2309,17 +2398,22 @@ async function showRolls() {
     let typedChanged = false;
     const readOpts = (dlg) => {
         const v = (k) => dlg.querySelector(`[data-o="${k}"]`);
-        return { lucky: !!v('lucky')?.checked, extra: v('extra')?.value.trim(), dmgExtra: v('dmgExtra')?.value.trim(), cs: Number(v('cs')?.value) || 0, sneak: !!v('sneak')?.checked, what: v('what')?.value, adv: v('adv')?.value, count: Number(v('count')?.value) || 1, allowTyped: !!v('allowTyped')?.checked, msg: v('msg')?.value ?? '', autosend: !!v('autosend')?.checked };
+        return { lucky: !!v('lucky')?.checked, extra: v('extra')?.value.trim(), dmgExtra: v('dmgExtra')?.value.trim(), cs: Number(v('cs')?.value) || 0, sneak: !!v('sneak')?.checked || !!v('ally')?.checked, ally: !!v('ally')?.checked, ko: !!v('ko')?.checked, target: v('target')?.value || '', what: v('what')?.value, adv: v('adv')?.value, count: Number(v('count')?.value) || 1, allowTyped: !!v('allowTyped')?.checked, msg: v('msg')?.value ?? '', autosend: !!v('autosend')?.checked };
     };
     const r = await c.callGenericPopup(`<div class="dme-wrap dme-form">${h}</div>`, c.POPUP_TYPE.TEXT, '', {
         wide: true, large: true, allowVerticalScrolling: true, leftAlign: true, okButton: 'Close', customButtons: [{ text: '✏️ Roll sheet', result: 1001 }],
         onOpen: (pp) => {
             const root = pp.dlg.querySelector(`#${id}`);
             root.addEventListener('click', (e) => {
-                const b = e.target.closest('[data-pid],[data-free]');
+                const b = e.target.closest('[data-pid],[data-free],[data-inc]');
                 if (!b) return;
+                if (b.hasAttribute('data-inc')) { action = { inc: b.getAttribute('data-inc'), rx: b.getAttribute('data-rx'), o: readOpts(pp.dlg) }; pp.complete(4001); return; }
                 if (b.hasAttribute('data-free') && !pp.dlg.querySelector('[data-o="what"]')?.value) { toast('Choose what to roll first.', 'warning'); return; }
-                action = { pid: b.getAttribute('data-pid'), free: b.hasAttribute('data-free'), o: readOpts(pp.dlg) };
+                if (b.hasAttribute('data-free') && S.combat && livingFoes().length && /^attack\|/.test(pp.dlg.querySelector('[data-o="what"]').value) && !pp.dlg.querySelector('[data-o="target"]')?.value) { toast('Pick a target for the attack.', 'warning'); return; }
+                const pid = b.getAttribute('data-pid');
+                const o = readOpts(pp.dlg);
+                o.targets = pid ? [...pp.dlg.querySelectorAll(`[data-tg="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(pid) : pid}"]`)].map((x) => x.value) : (o.target ? [o.target] : []);
+                action = { pid, free: b.hasAttribute('data-free'), o };
                 pp.complete(4001);
             });
         },
@@ -2328,6 +2422,15 @@ async function showRolls() {
     if (r === 1001) return editRollSheet();
     if (typedChanged) { ledger(`Typed totals ${S.meta.allowTyped ? 'allowed' : 'not allowed'}`); await postNote(`⚙️ Typed totals are ${S.meta.allowTyped ? 'now accepted as unverified' : 'no longer accepted: only engine rolls count'}.`); }
     if (!action) return;
+    if (action.inc) {
+        try {
+            const txt = answerIncoming(action.inc, action.rx);
+            await postNote(`🛡️ ${esc(txt).replace(/\n/g, '<br>')}`);
+            if (S.combat?.incoming?.length || S.pending.length) { setSendDraft(action.o.msg); return showRolls(); }
+            if (action.o.autosend) await sendToDm(action.o.msg); else setSendDraft(action.o.msg);
+        } catch (e) { toast(e.message, 'error'); }
+        return;
+    }
     try {
         let req;
         if (action.pid) req = { ...(S.pending.find((p) => p.id === action.pid) || {}) };
@@ -2368,6 +2471,7 @@ async function sendToDm(text) {
 async function editRollSheet(draftIn = null) {
     const rs = normRollSheet(draftIn || S.rs || {});
     let h = '<h3>✏️ Roll sheet</h3><p class="dme-muted">The numbers the engine rolls with. Totals already include proficiency, expertise and magic. "Applies to" for advantage rows: a skill (Stealth), save:DEX, check:DEX, attack:Pow-Pow, attacks (all), or init.</p>';
+    h += '<div class="dme-row">' + field('Armour Class', 'ac', rs.ac, 'number') + field('Resists (damage types, comma)', 'resist', rs.resist.join(', ')) + '</div>';
     h += '<div class="dme-row">' + field('Initiative bonus', 'init', rs.init, 'number') + field('Sneak Attack dice (e.g. 3d6, blank if none)', 'sneak', rs.sneak) + field('Crits on (natural)', 'critMin', rs.critMin, 'number') + field('Lucky use name', 'luckyRes', rs.luckyRes) + '</div>';
     h += field('Elven Accuracy: with advantage on a DEX, INT, WIS or CHA attack, roll three d20s', 'elvenAccuracy', rs.elvenAccuracy, 'check');
     h += '<h3>Ability modifiers</h3>' + editTable('abil', [{ k: 'k', label: 'Ability' }, { k: 'v', label: 'Mod', type: 'number', def: 0 }], ABIL.map((a) => ({ k: a, v: rs.abil[a] ?? 0 })), '+ Add');
@@ -2375,7 +2479,7 @@ async function editRollSheet(draftIn = null) {
     h += '<h3>Skills <span class="dme-muted">(any skill not listed rolls with its ability modifier)</span></h3>' + editTable('skills', [{ k: 'k', label: 'Skill' }, { k: 'v', label: 'Bonus', type: 'number', def: 0 }], Object.entries(rs.skills).map(([k, v]) => ({ k, v })), '+ Add skill');
     h += '<h3>Tools</h3>' + editTable('tools', [{ k: 'k', label: 'Tool' }, { k: 'v', label: 'Bonus', type: 'number', def: 0 }], Object.entries(rs.tools).map(([k, v]) => ({ k, v })), '+ Add tool');
     h += '<h3>Passives</h3>' + editTable('passive', [{ k: 'k', label: 'Passive' }, { k: 'v', label: 'Value', type: 'number', def: 10 }], Object.entries(rs.passive).map(([k, v]) => ({ k, v })), '+ Add passive');
-    h += '<h3>Attacks</h3>' + editTable('attacks', [{ k: 'name', label: 'Attack' }, { k: 'bonus', label: 'To hit', type: 'number', def: 0 }, { k: 'ability', label: 'Ability', type: 'select', options: ABIL, def: 'DEX' }, { k: 'dmg', label: 'Damage', def: '1d6' }, { k: 'type', label: 'Type' }, { k: 'sneak', label: 'Sneak', type: 'check' }, { k: 'item', label: 'Needs item' }], rs.attacks, '+ Add attack');
+    h += '<h3>Attacks</h3>' + editTable('attacks', [{ k: 'name', label: 'Attack' }, { k: 'bonus', label: 'To hit', type: 'number', def: 0 }, { k: 'ability', label: 'Ability', type: 'select', options: ABIL, def: 'DEX' }, { k: 'dmg', label: 'Damage', def: '1d6' }, { k: 'type', label: 'Type' }, { k: 'sneak', label: 'Sneak', type: 'check' }, { k: 'item', label: 'Needs item' }, { k: 'mastery', label: 'Mastery (vex…)' }, { k: 'onHit', label: 'On hit (prone)' }], rs.attacks, '+ Add attack');
     h += '<h3>Always advantage on</h3>' + editTable('autoAdv', [{ k: 'on', label: 'Applies to' }, { k: 'why', label: 'Why' }, { k: 'item', label: 'Only with item' }], rs.autoAdv, '+ Add');
     h += '<h3>Always disadvantage on</h3>' + editTable('autoDis', [{ k: 'on', label: 'Applies to' }, { k: 'why', label: 'Why' }, { k: 'item', label: 'Only with item' }], rs.autoDis, '+ Add');
     h += '<h3>Others have disadvantage against her</h3><p class="dme-muted">Their roll (Perception, attacks) when it is against her: e.g. Perception, Cloak of Elvenkind.</p>' + editTable('againstMe', [{ k: 'on', label: 'Their roll' }, { k: 'why', label: 'Why' }, { k: 'item', label: 'Only with item' }], rs.againstMe, '+ Add');
@@ -2406,6 +2510,7 @@ async function editRollSheet(draftIn = null) {
     const f = captured.fields; const t = captured.tables;
     const kv = (rows) => Object.fromEntries((rows || []).filter((x) => String(x.k).trim()).map((x) => [String(x.k).trim(), Number(x.v) || 0]));
     const next = normRollSheet({
+        ac: f.ac, resist: f.resist, reactions: S.rs?.reactions || [],
         init: f.init, sneak: f.sneak, critMin: f.critMin, luckyRes: f.luckyRes, elvenAccuracy: f.elvenAccuracy,
         abil: Object.fromEntries(Object.entries(kv(t.abil)).map(([k, v]) => [abilKey(k) || k.toUpperCase(), v])),
         saves: Object.fromEntries(Object.entries(kv(t.saves)).map(([k, v]) => [abilKey(k) || k.toUpperCase(), v])),
@@ -2464,6 +2569,513 @@ function updateRollIcon() {
     const n = S?.pending?.length || 0;
     el.classList.toggle('dme-pending', n > 0);
     el.title = n ? `Roll: the DM asks for ${S.pending.map(pendingText).join('; ')}` : 'Roll dice';
+}
+
+// ---------------------------------------------------------------- combat engine (0.19)
+// The engine runs the arithmetic of a fight: who is hit, for how much, who is down, morale, reactions.
+// The DM decides what everyone tries and tells the story. Foes have unique names; her attacks name a target.
+
+const MELEE_RANGED = /\b(bow|crossbow|sling|dart|javelin|thrown|blast|bolt|ray|missile)\b/i;
+const foeCond = (f) => norm(f.conditions || '');
+const hasCond = (f, w) => new RegExp(`\\b${w}`).test(foeCond(f));
+const addCond = (f, w) => { if (!hasCond(f, w)) f.conditions = [f.conditions, w].filter(Boolean).join(', '); };
+const dropCond = (f, w) => { f.conditions = String(f.conditions || '').split(/,\s*/).filter((x) => x && !new RegExp(`^${w}`, 'i').test(x.trim())).join(', '); };
+const foeOut = (f) => f.hp <= 0 || f.fled;
+const livingFoes = () => (S.combat?.foes || []).filter((f) => !foeOut(f));
+
+function foeState(f) {
+    if (f.fled) return 'gone';
+    if (f.hp <= 0) return 'down';
+    if (hasCond(f, 'unconscious')) return 'unconscious';
+    const p = f.hp / (f.hpMax || 1);
+    return p >= 1 ? 'unhurt' : p > 0.75 ? 'scratched' : p > 0.5 ? 'hurt' : p > 0.25 ? 'bloodied' : 'badly hurt';
+}
+
+/** One foe by name. Exact first; otherwise a single match. Several matches is an error that lists them. */
+function findFoe(name, { living = false } = {}) {
+    const all = (S.combat?.foes || []).filter((f) => !living || !foeOut(f));
+    const n = norm(name);
+    if (!n) throw new Error(`Name a foe: ${all.map((f) => f.name).join(', ')}.`);
+    const exact = all.find((f) => norm(f.name) === n);
+    if (exact) return exact;
+    const hits = all.filter((f) => norm(f.name).includes(n) || n.includes(norm(f.name)));
+    if (hits.length === 1) return hits[0];
+    if (hits.length > 1) throw new Error(`"${name}" could be ${hits.map((f) => f.name).join(', ')}. Use the exact name.`);
+    throw new Error(`No foe "${name}"${living ? ' still standing' : ''}. Foes: ${all.map((f) => f.name).join(', ') || 'none'}.`);
+}
+
+/** Give repeated names a number: four "Orc woodcutter" become Orc woodcutter 1-4. */
+function uniqueNames(specs) {
+    const count = {};
+    for (const f of specs) count[norm(f.name)] = (count[norm(f.name)] || 0) + 1;
+    const seen = {};
+    return specs.map((f) => {
+        const k = norm(f.name);
+        if (count[k] < 2) return f;
+        seen[k] = (seen[k] || 0) + 1;
+        return { ...f, name: `${String(f.name).trim()} ${seen[k]}` };
+    });
+}
+
+/** Anyone in the fight: the PC, a companion, or a foe. */
+function combatant(name) {
+    const n = norm(name || '');
+    if (!n || n === norm(S.pc.name) || n === 'pc' || n === 'her' || n === 'him') {
+        return { kind: 'pc', label: S.pc.name, ac: S.rs?.ac || 10, get hp() { return S.pc.hp; } };
+    }
+    const key = findPerson(name);
+    if (key && S.people[key].companion) {
+        const p = S.people[key];
+        return { kind: 'companion', label: key, ref: p, ac: p.build?.ac || 10, build: p.build || null, get hp() { return p.hp; } };
+    }
+    const f = findFoe(name);
+    return { kind: 'foe', label: f.name, ref: f, ac: f.ac || f.build?.ac || 10, build: f.build, get hp() { return f.hp; } };
+}
+
+/** Damage after resistances. The PC's come from the roll sheet; a foe's from its notes ("resist fire"). */
+function afterResist(c, n, type) {
+    const t = norm(type || '');
+    if (!t || !n) return { n, note: '' };
+    const list = c.kind === 'pc' ? (S.rs?.resist || []) : String(c.ref?.build?.note || c.ref?.stats || '').toLowerCase().match(/resist(?:ance)?s?\s*(?:to\s*)?([a-z ,]+)/)?.[1]?.split(/,|\band\b/).map((x) => x.trim()) || [];
+    if (list.some((r) => r && t.includes(norm(r)))) return { n: Math.floor(n / 2), note: ` (halved: resists ${type})` };
+    return { n, note: '' };
+}
+
+/** Put damage on anyone. Returns a short line. A foe at 0 is down; the PC at 0 falls unconscious. */
+function applyHarm(c, n, { ko = false, type = '' } = {}) {
+    const r = afterResist(c, n, type);
+    n = r.n;
+    if (c.kind === 'pc') {
+        const pc = S.pc;
+        let left = n;
+        if (pc.temp) { const t = Math.min(pc.temp, left); pc.temp -= t; left -= t; }
+        pc.hp = Math.max(0, pc.hp - left);
+        let s = `${pc.name} takes ${n}${r.note} → HP ${pc.hp}/${pc.hpMax}`;
+        if (pc.hp === 0) { if (!pc.conditions.some((x) => /^unconscious/i.test(x))) pc.conditions.push('Unconscious'); s += ' — DOWN: Unconscious; death saves start (dm_check save "death")'; }
+        return s;
+    }
+    if (c.kind === 'companion') {
+        const p = c.ref;
+        p.hp = Math.max(0, (p.hp ?? p.hpMax ?? 0) - n);
+        return `${c.label} takes ${n}${r.note} → HP ${p.hp}/${p.hpMax ?? '?'}${p.hp === 0 ? ' — down' : ''}`;
+    }
+    const f = c.ref;
+    const before = f.hp;
+    f.hp = Math.max(0, f.hp - n);
+    if (f.hp === 0 && before > 0 && ko) { f.hp = 1; dropCond(f, 'asleep'); addCond(f, 'unconscious (knocked out)'); return `${f.name} takes ${n}${r.note} → knocked out at 1 HP`; }
+    if (f.hp > 0 && hasCond(f, 'asleep')) { dropCond(f, 'asleep'); return `${f.name} takes ${n}${r.note} → HP ${f.hp}/${f.hpMax}, and wakes`; }
+    return `${f.name} takes ${n}${r.note} → HP ${f.hp}/${f.hpMax}${f.hp === 0 ? ' — DOWN' : ''}`;
+}
+
+/** Morale, rolled once per trigger: the first foe falls, half are down, the leader falls. 2d6 above morale breaks them. */
+function moraleCheck() {
+    const c = S.combat; if (!c) return [];
+    c.morale = c.morale || {};
+    const foes = c.foes;
+    const fallen = (f) => f.hp <= 0 || f.fled || /knocked out/.test(foeCond(f));
+    const down = foes.filter(fallen).length;
+    const leader = foes.find((f) => /leader|chief|boss|captain|champion|alpha|matriarch|patriarch/i.test(f.role || '')) || [...foes].sort((a, b) => crNum(b.build?.cr || 0) - crNum(a.build?.cr || 0))[0];
+    const triggers = [];
+    if (down >= 1 && !c.morale.first && foes.length > 1) { c.morale.first = true; triggers.push('the first of them falls'); }
+    if (down >= Math.ceil(foes.length / 2) && !c.morale.half && foes.length > 2) { c.morale.half = true; triggers.push('half of them are down'); }
+    if (leader && fallen(leader) && !c.morale.leader && foes.length > 1) { c.morale.leader = true; triggers.push(`${leader.name}, their leader, falls`); }
+    const out = [];
+    for (const tr of triggers) {
+        for (const f of foes) {
+            if (foeOut(f) || hasCond(f, 'unconscious') || hasCond(f, 'asleep') || f.broken || !f.morale) continue;
+            const a = d(6); const b = d(6);
+            if (a + b > f.morale) { f.broken = true; out.push(`MORALE (${tr}): ${f.name} 2d6 [${a},${b}] = ${a + b} vs ${f.morale} — BREAKS: it flees, surrenders or bargains (your choice, by who it is)`); }
+            else out.push(`MORALE (${tr}): ${f.name} 2d6 [${a},${b}] = ${a + b} vs ${f.morale} — holds`);
+        }
+    }
+    if (!livingFoes().some((f) => !hasCond(f, 'unconscious') && !f.broken)) out.push('NO FOE IS STILL FIGHTING: close the fight (dm_combat end) once the story is done with them.');
+    return out;
+}
+
+const reactionUsed = () => S.combat && S.combat.reaction === S.combat.round;
+
+/** Her reactions that could answer this incoming blow or spell, with what is left to spend. */
+function reactionsFor(inc) {
+    if (!S.rs || reactionUsed()) return [];
+    return (S.rs.reactions || []).filter((r) => {
+        if (r.res) { const k = findRes(r.res); if (!k || S.res[k].cur <= 0) return false; }
+        if (r.item && !itemWith(r.item)[0]) return false;
+        if (r.maneuver && !(S.maneuvers?.known || []).some((m) => norm(m) === norm(r.maneuver))) return false;
+        if (inc.kind === 'spell') return r.kind === 'counter';
+        if (r.kind === 'counter') return false;
+        if (r.kind === 'ac') return (!r.melee || inc.melee) && !inc.crit && inc.total < inc.ac + Number(r.value || 0);
+        return true;
+    });
+}
+
+/** A foe's or companion's weapon attacks. A hit on the PC waits for her reaction when she has one. */
+function attackFrom(a) {
+    const atk = combatant(a.name);
+    if (atk.kind === 'pc') throw new Error(`${S.pc.name}'s attacks are hers to roll: ask with dm_check attack.`);
+    const b = atk.build;
+    if (!b || b.atk === undefined) throw new Error(`${atk.label} has no attack on record (dm_person build for a companion; foes get theirs from dm_combat start).`);
+    if (atk.kind === 'foe') {
+        const f = atk.ref;
+        if (foeOut(f)) throw new Error(`${f.name} is ${foeState(f)}.`);
+        if (f.surprised && S.combat.round === 1) throw new Error(`${f.name} is Surprised and loses its first turn. It can act in round 2.`);
+        if (hasCond(f, 'unconscious') || hasCond(f, 'paralyzed') || hasCond(f, 'stunned')) throw new Error(`${f.name} is ${foeCond(f)} and can't attack.`);
+    }
+    const tgt = combatant(a.target);
+    const m = String(b.attacks || '').match(/^(\d+)x\s*(.+)$/);
+    const count = Math.max(1, Math.min(4, Number(a.count) || (m ? Number(m[1]) : 1)));
+    const dmgF = a.damage || (m ? m[2] : String(b.attacks || '1d6'));
+    const melee = a.reach ? a.reach !== 'ranged' : !MELEE_RANGED.test(`${a.weapon || ''} ${dmgF}`);
+    const out = []; let pending = 0;
+    for (let i = 0; i < count; i++) {
+        if (tgt.kind === 'foe' && foeOut(tgt.ref)) { out.push(`${tgt.label} is already ${foeState(tgt.ref)}; the rest of the attacks have no target.`); break; }
+        if (tgt.kind === 'pc' && S.pc.hp <= 0 && i > 0 && !melee) break;
+        const A = []; const D = [];
+        if (a.adv === 'advantage') A.push(a.adv_why || 'situation');
+        if (a.adv === 'disadvantage') D.push(a.adv_why || 'situation');
+        const tc = tgt.kind === 'pc' ? S.pc.conditions.map(norm).join(' ') : tgt.kind === 'foe' ? foeCond(tgt.ref) : norm(tgt.ref?.conditions || '');
+        const down = /\b(unconscious|paralyzed|asleep)/.test(tc) || (tgt.kind === 'pc' && S.pc.hp <= 0);
+        if (/\bprone/.test(tc)) (melee ? A : D).push('target prone');
+        if (/\b(restrained|stunned|blinded)/.test(tc)) A.push(`target ${tc.match(/\b(restrained|stunned|blinded)/)[1]}`);
+        if (down) A.push('target down');
+        if (tgt.kind === 'pc' && S.rs) for (const x of S.rs.againstMe) if (rowOn(x) && norm(x.on) === 'attacks') D.push(x.why || x.on);
+        if (atk.kind === 'foe' && hasCond(atk.ref, 'prone')) D.push('attacker prone');
+        if (atk.kind === 'foe' && hasCond(atk.ref, 'poisoned')) D.push('attacker poisoned');
+        const net = A.length && D.length ? 'none' : A.length ? 'adv' : D.length ? 'dis' : 'none';
+        const dice = net === 'none' ? [d(20)] : [d(20), d(20)];
+        const kept = net === 'adv' ? Math.max(...dice) : net === 'dis' ? Math.min(...dice) : dice[0];
+        const total = kept + Number(b.atk);
+        const crit = kept === 20 || (down && melee && kept !== 1 && total >= tgt.ac);
+        const hit = kept !== 1 && (kept === 20 || total >= tgt.ac);
+        let line = `${atk.label} → ${tgt.label} #${i + 1}${net !== 'none' ? ` (${net === 'adv' ? 'advantage' : 'disadvantage'}: ${(net === 'adv' ? A : D).join(', ')})` : ''}: ${dice.length > 1 ? `[${dice.join(', ')}] → ${kept}` : kept} ${sgn(b.atk)} = ${total} vs AC ${tgt.ac} — ${hit ? (crit ? 'CRIT' : 'HIT') : 'MISS'}`;
+        if (hit) {
+            const dm = rollDice(dmgF);
+            const n = crit ? dm.total * 2 : dm.total;
+            const type = a.type || '';
+            if (tgt.kind === 'pc' && reactionsFor({ kind: 'hit', melee, crit, total, ac: tgt.ac }).length) {
+                S.combat.incoming = S.combat.incoming || [];
+                const inc = { id: `in${Date.now().toString(36)}${i}${Math.random().toString(36).slice(2, 5)}`, kind: 'hit', from: atk.label, total, ac: tgt.ac, crit, melee, dmg: n, type, text: `${atk.label}'s ${a.weapon || 'attack'}: ${total} vs AC ${tgt.ac}${crit ? ' (crit)' : ''}, ${n}${type ? ' ' + type : ''} damage (${dm.text}${crit ? ', doubled' : ''})` };
+                S.combat.incoming.push(inc);
+                line += ` | ${n}${type ? ' ' + type : ''} (${dm.text}${crit ? ', doubled' : ''}) — WAITING FOR HER REACTION (not applied yet)`;
+                pending++;
+            } else line += ` | ${n}${type ? ' ' + type : ''} (${dm.text}${crit ? ', doubled' : ''}): ${applyHarm(tgt, n, { type })}`;
+        }
+        out.push(line);
+    }
+    if (atk.kind === 'foe') atk.ref.acted = true;
+    const mo = tgt.kind === 'foe' ? moraleCheck() : [];
+    ledger(`Attack: ${out.join(' / ')}`);
+    return [...out, ...mo, ...(pending ? [`${pending} hit${pending > 1 ? 's' : ''} on ${S.pc.name} wait for her reaction: narrate the blow coming and END YOUR REPLY there. The player answers it with 🎲; the engine applies the damage.`] : [])].join('\n');
+}
+
+// ---- spells for caster foes
+const SPELL_KITS = {
+    'fire bolt': { lvl: 0, kind: 'attack', dmg: ['1d10', '2d10', '3d10', '4d10'], type: 'fire' },
+    'magic missile': { lvl: 1, kind: 'auto', dmg: '3d4+3', type: 'force', note: 'never misses' },
+    'shield': { lvl: 1, kind: 'reaction', note: '+5 AC against a hit (the engine spends it on its own)' },
+    'hold person': { lvl: 2, kind: 'save', save: 'WIS', cond: 'Paralyzed', note: 'a new WIS save at the end of each of her turns ends it' },
+    'fireball': { lvl: 3, kind: 'save', save: 'DEX', dmg: '8d6', half: true, type: 'fire', area: true },
+    'cone of cold': { lvl: 5, kind: 'save', save: 'CON', dmg: '8d8', half: true, type: 'cold', area: true },
+    'sacred flame': { lvl: 0, kind: 'save', save: 'DEX', dmg: ['1d8', '2d8', '3d8', '4d8'], type: 'radiant' },
+    'guiding bolt': { lvl: 1, kind: 'attack', dmg: '4d6', type: 'radiant', note: 'the next attack against the target has advantage' },
+    'cure wounds': { lvl: 1, kind: 'heal', dmg: '2d8+3' },
+    'spiritual weapon': { lvl: 2, kind: 'attack', dmg: '1d8+3', type: 'force', note: 'a bonus action; it stays and strikes again each turn' },
+    'spirit guardians': { lvl: 3, kind: 'save', save: 'WIS', dmg: '3d8', half: true, type: 'radiant', area: true },
+    'flame strike': { lvl: 5, kind: 'save', save: 'DEX', dmg: '8d6', half: true, type: 'fire', area: true },
+    'thorn whip': { lvl: 0, kind: 'attack', dmg: ['1d6', '2d6', '3d6', '4d6'], type: 'piercing', note: 'pulls the target 10 ft closer' },
+    'entangle': { lvl: 1, kind: 'save', save: 'STR', cond: 'Restrained', area: true },
+    'thunderwave': { lvl: 1, kind: 'save', save: 'CON', dmg: '2d8', half: true, type: 'thunder', note: 'pushed 10 ft on a failure' },
+    'moonbeam': { lvl: 2, kind: 'save', save: 'CON', dmg: '2d10', half: true, type: 'radiant', note: 'a shapechanger has disadvantage on the save' },
+    'call lightning': { lvl: 3, kind: 'save', save: 'DEX', dmg: '3d10', half: true, type: 'lightning', area: true },
+    'ice storm': { lvl: 4, kind: 'save', save: 'DEX', dmg: '2d10+4d6', half: true, type: 'cold', area: true },
+    'eldritch blast': { lvl: 0, kind: 'attack', dmg: '1d10', beams: [1, 2, 3, 4], type: 'force' },
+    'hex': { lvl: 1, kind: 'buff', note: '+1d6 necrotic on its hits against her (add damage "+1d6" to its attacks)' },
+    'blight': { lvl: 4, kind: 'save', save: 'CON', dmg: '8d8', half: true, type: 'necrotic' },
+    'hellish rebuke': { lvl: 1, kind: 'save', save: 'DEX', dmg: '2d10', half: true, type: 'fire', note: 'a reaction when she hurts it' },
+};
+const CASTER_TYPES = {
+    arcane: { label: 'arcane caster (a mage, a hedge wizard, an apprentice of the Brotherhood)', save: 'INT', kits: [['fire bolt', 'magic missile', 'shield'], ['fire bolt', 'magic missile', 'shield', 'hold person', 'fireball'], ['fire bolt', 'shield', 'hold person', 'fireball', 'cone of cold'], ['fire bolt', 'shield', 'hold person', 'fireball', 'cone of cold']] },
+    divine: { label: 'divine caster (a priest, a war-chanter, a cult fanatic)', save: 'WIS', kits: [['sacred flame', 'guiding bolt', 'cure wounds'], ['sacred flame', 'guiding bolt', 'cure wounds', 'spiritual weapon', 'hold person', 'spirit guardians'], ['sacred flame', 'guiding bolt', 'cure wounds', 'spiritual weapon', 'hold person', 'spirit guardians', 'flame strike'], ['sacred flame', 'guiding bolt', 'cure wounds', 'spiritual weapon', 'hold person', 'spirit guardians', 'flame strike']] },
+    primal: { label: 'primal caster (a shaman, a druid gone bad, a hag\'s servant)', save: 'WIS', kits: [['thorn whip', 'entangle', 'thunderwave'], ['thorn whip', 'entangle', 'moonbeam', 'call lightning'], ['thorn whip', 'entangle', 'moonbeam', 'call lightning', 'ice storm'], ['thorn whip', 'entangle', 'moonbeam', 'call lightning', 'ice storm']] },
+    occult: { label: 'occult caster (a warlock, a fiend-bound witch)', save: 'CHA', kits: [['eldritch blast', 'hex', 'hellish rebuke'], ['eldritch blast', 'hex', 'hellish rebuke', 'hold person'], ['eldritch blast', 'hex', 'hellish rebuke', 'hold person', 'blight'], ['eldritch blast', 'hex', 'hellish rebuke', 'hold person', 'blight']] },
+};
+const CASTER_WORDS = /\b(mage|wizard|sorcer\w*|warlock|witch|hag|priest\w*|cleric|cult\w*|shaman|druid|diviner|necromancer|acolyte|brotherhood|apprentice|caster|seer|oracle)\b/i;
+const tierOf = (cr) => { const n = crNum(cr); return n < 3 ? 0 : n < 7 ? 1 : n < 13 ? 2 : 3; };
+const SLOTS = [{ 1: 2 }, { 1: 3, 2: 2, 3: 1 }, { 1: 4, 2: 3, 3: 3, 4: 2, 5: 1 }, { 1: 4, 2: 3, 3: 3, 4: 3, 5: 2 }];
+
+function casterKit(type, cr) {
+    const T = CASTER_TYPES[type];
+    if (!T) throw new Error(`caster is arcane, divine, primal or occult.`);
+    const tier = tierOf(cr); const row = crRow(cr);
+    const slots = { ...SLOTS[tier] };
+    if (tier === 1 && crNum(cr) < 5) delete slots[3];
+    const top = Math.max(0, ...Object.keys(slots).map(Number));
+    const spells = T.kits[tier].filter((n) => SPELL_KITS[n].lvl <= top);
+    return { type, label: T.label, atk: row.atk, dc: row.dc, tier, slots, spells };
+}
+const kitText = (k) => `${k.type} caster: spell attack ${sgn(k.atk)}, save DC ${k.dc}; slots ${Object.entries(k.slots).map(([l, n]) => `L${l}×${n}`).join(' ') || 'none'}; spells: ${k.spells.map((n) => `${n}${SPELL_KITS[n].lvl ? ` (L${SPELL_KITS[n].lvl})` : ' (cantrip)'}`).join(', ')}`;
+
+/** A caster foe casts. Against her, it waits for her answer (Counterspell, or her save). */
+function castFrom(a) {
+    const atk = combatant(a.name);
+    if (atk.kind !== 'foe') throw new Error('dm_combat cast is for caster foes. Companions use attack or area; her spells are hers.');
+    const f = atk.ref; const k = f.kit;
+    if (!k) throw new Error(`${f.name} is no caster. Casters come from the encounter's CASTER line or dm_combat start foes[].caster.`);
+    if (foeOut(f)) throw new Error(`${f.name} is ${foeState(f)}.`);
+    if (f.surprised && S.combat.round === 1) throw new Error(`${f.name} is Surprised and loses its first turn.`);
+    const sn = norm(a.spell || '');
+    const name = k.spells.find((x) => x === sn) || k.spells.find((x) => x.includes(sn) || sn.includes(x));
+    if (!name) throw new Error(`${f.name} doesn't know "${a.spell}". Known: ${k.spells.join(', ')}.`);
+    const sp = SPELL_KITS[name];
+    if (sp.kind === 'reaction') throw new Error(`${name} is a reaction; the engine casts it for ${f.name} when it fits.`);
+    let lvl = sp.lvl;
+    if (lvl > 0) {
+        const at = Object.keys(k.slots).map(Number).sort((x, y) => x - y).find((l) => l >= lvl && k.slots[l] > 0);
+        if (!at) throw new Error(`${f.name} has no slot left for ${name} (level ${lvl}). Slots: ${JSON.stringify(k.slots)}.`);
+        k.slots[at] -= 1; lvl = at;
+    }
+    f.acted = true;
+    const dmgOf = () => (Array.isArray(sp.dmg) ? sp.dmg[k.tier] : sp.dmg);
+    const targets = (Array.isArray(a.targets) && a.targets.length ? a.targets : [a.target || S.pc.name]).map(combatant);
+    const out = [`${f.name} casts ${name}${lvl ? ` (level ${lvl} slot)` : ''}${sp.note ? ` — ${sp.note}` : ''}.`];
+    if (sp.kind === 'buff') { addCond(f, name); return out.join('\n'); }
+    if (sp.kind === 'heal') {
+        for (const t of targets) { const h = rollDice(dmgOf()); if (t.kind === 'foe') { t.ref.hp = Math.min(t.ref.hpMax, t.ref.hp + h.total); out.push(`${t.label} heals ${h.total} (${h.text}) → HP ${t.ref.hp}/${t.ref.hpMax}`); } }
+        return out.join('\n');
+    }
+    const dmgRoll = dmgOf() ? rollDice(dmgOf()) : null;
+    let waiting = 0;
+    for (const t of targets) {
+        if (t.kind === 'pc') {
+            const counterable = lvl > 0;
+            const inc = { id: `in${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, kind: 'spell', from: f.name, spell: name, lvl, sp: { ...sp }, dc: k.dc, atk: k.atk, dmg: dmgRoll ? dmgRoll.total : 0, dmgText: dmgRoll ? dmgRoll.text : '' };
+            if (sp.kind === 'attack' || sp.kind === 'auto') {
+                const beams = sp.beams ? sp.beams[k.tier] : 1;
+                const hits = [];
+                for (let i = 0; i < beams; i++) {
+                    if (sp.kind === 'auto') { hits.push({ total: '—', dmg: rollDice(dmgOf()).total }); continue; }
+                    const r = d(20); const tot = r + k.atk; const crit = r === 20;
+                    if (r !== 1 && (crit || tot >= t.ac)) { const dm = rollDice(dmgOf()); hits.push({ total: tot, crit, dmg: crit ? dm.total * 2 : dm.total }); out.push(`  ${name} → ${t.label}: ${r} ${sgn(k.atk)} = ${tot} vs AC ${t.ac} — ${crit ? 'CRIT' : 'HIT'} for ${crit ? dm.total * 2 : dm.total} ${sp.type}`); }
+                    else out.push(`  ${name} → ${t.label}: ${r} ${sgn(k.atk)} = ${tot} vs AC ${t.ac} — MISS`);
+                }
+                inc.dmg = hits.reduce((s, h) => s + h.dmg, 0);
+                if (!hits.length) continue;
+                inc.attack = true;
+            }
+            if (counterable && reactionsFor(inc).length) {
+                S.combat.incoming = S.combat.incoming || [];
+                inc.text = `${f.name} casts ${name} (level ${lvl}) at her${inc.attack ? `: ${inc.dmg} ${sp.type} if it lands` : sp.save ? `: ${sp.save} save DC ${k.dc}${sp.dmg ? `, ${inc.dmg} ${sp.type}${sp.half ? ' (half on a save)' : ''}` : ''}${sp.cond ? `, ${sp.cond} on a failure` : ''}` : ''}`;
+                S.combat.incoming.push(inc); waiting++;
+                out.push(`  → ${S.pc.name}: WAITING FOR HER ANSWER (she may Counterspell; otherwise ${inc.attack ? 'it lands' : 'she rolls the save'}). Not applied yet.`);
+            } else if (inc.attack) out.push(`  ${applyHarm(t, inc.dmg, { type: sp.type })}`);
+            else if (sp.save) {
+                S.combat.incoming = S.combat.incoming || [];
+                inc.text = `${f.name}'s ${name}: ${sp.save} save DC ${k.dc}${sp.dmg ? `, ${inc.dmg} ${sp.type}${sp.half ? ' (half on a save)' : ''}` : ''}${sp.cond ? `, ${sp.cond} on a failure` : ''}`;
+                inc.noCounter = true;
+                S.combat.incoming.push(inc); waiting++;
+                out.push(`  → ${S.pc.name}: she rolls a ${sp.save} save DC ${k.dc} (the 🎲 shows it). Not applied yet.`);
+            }
+            continue;
+        }
+        // foe or companion targets: the engine rolls their save or the attack
+        if (sp.kind === 'attack' || sp.kind === 'auto') {
+            const r = d(20); const tot = r + k.atk;
+            const hit = sp.kind === 'auto' || (r !== 1 && (r === 20 || tot >= t.ac));
+            out.push(`  ${name} → ${t.label}: ${sp.kind === 'auto' ? 'auto-hit' : `${r} ${sgn(k.atk)} = ${tot} vs AC ${t.ac} — ${hit ? 'HIT' : 'MISS'}`}${hit && dmgRoll ? ` | ${applyHarm(t, r === 20 ? dmgRoll.total * 2 : dmgRoll.total, { type: sp.type })}` : ''}`);
+        } else if (sp.save) {
+            const sb = Number(t.build?.saves?.[sp.save] ?? 0);
+            const r = d(20); const ok = r + sb >= k.dc;
+            let line = `  ${t.label} ${sp.save} save: ${r} ${sgn(sb)} = ${r + sb} vs DC ${k.dc} — ${ok ? 'saves' : 'fails'}`;
+            if (dmgRoll) { const n = ok ? (sp.half ? Math.floor(dmgRoll.total / 2) : 0) : dmgRoll.total; if (n) line += ` | ${applyHarm(t, n, { type: sp.type })}`; }
+            if (!ok && sp.cond && t.kind === 'foe') addCond(t.ref, sp.cond.toLowerCase());
+            out.push(line);
+        }
+    }
+    const mo = moraleCheck();
+    ledger(`Cast: ${out.join(' / ')}`);
+    return [...out, ...mo, ...(waiting ? [`END YOUR REPLY on the spell reaching her: the player answers it with 🎲 (Counterspell or the save); the engine applies the result.`] : [])].join('\n');
+}
+
+/** A save-or-suffer effect on several targets (her Reservoir discharge, Drizzle's lightning, a foe's breath). */
+function areaEffect(a) {
+    const dc = Number(a.dc); if (!dc) throw new Error('dc is required.');
+    const save = abilKey(a.save || 'DEX') || 'DEX';
+    const dmgRoll = a.damage ? rollDice(a.damage) : null;
+    const half = a.half !== false;
+    const out = [`${a.source || 'Area effect'}${a.what ? ` (${a.what})` : ''}: ${save} save DC ${dc}${dmgRoll ? `, ${dmgRoll.total} ${a.type || ''} (${dmgRoll.text})${half ? ', half on a save' : ''}` : ''}${a.condition ? `, ${a.condition} on a failure` : ''}`];
+    if (a.use) { const k = findRes(a.use); if (!k) throw new Error(`No use "${a.use}".`); if (S.res[k].cur <= 0) throw new Error(`${S.res[k].label} has none left.`); S.res[k].cur -= 1; out.push(`  (${S.res[k].label} spent: ${S.res[k].cur}/${S.res[k].max} left)`); }
+    let waiting = 0;
+    for (const name of Array.isArray(a.targets) ? a.targets : []) {
+        const t = combatant(name);
+        if (t.kind === 'pc') {
+            S.combat.incoming = S.combat.incoming || [];
+            S.combat.incoming.push({ id: `in${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, kind: 'spell', noCounter: !a.spell_level, lvl: Number(a.spell_level) || 0, from: a.source || 'an effect', spell: a.what || 'the effect', sp: { kind: 'save', save, half, type: a.type || '', cond: a.condition || '' }, dc, dmg: dmgRoll ? dmgRoll.total : 0, dmgText: dmgRoll ? dmgRoll.text : '', text: `${a.source || 'An effect'}${a.what ? `: ${a.what}` : ''}: ${save} save DC ${dc}${dmgRoll ? `, ${dmgRoll.total} ${a.type || ''}${half ? ' (half on a save)' : ''}` : ''}` });
+            waiting++; out.push(`  → ${S.pc.name}: she rolls the save (🎲). Not applied yet.`);
+            continue;
+        }
+        if (t.kind === 'foe' && foeOut(t.ref)) { out.push(`  ${t.label} is already ${foeState(t.ref)}.`); continue; }
+        const sb = Number(t.build?.saves?.[save] ?? 0);
+        const r = d(20); const ok = r + sb >= dc;
+        let line = `  ${t.label} ${save} save: ${r} ${sgn(sb)} = ${r + sb} vs DC ${dc} — ${ok ? 'saves' : 'fails'}`;
+        if (dmgRoll) { const n = ok ? (half ? Math.floor(dmgRoll.total / 2) : 0) : dmgRoll.total; if (n) line += ` | ${applyHarm(t, n, { type: a.type })}`; }
+        if (!ok && a.condition && t.kind === 'foe') addCond(t.ref, String(a.condition).toLowerCase());
+        out.push(line);
+    }
+    const mo = moraleCheck();
+    ledger(`Area: ${out.join(' / ')}`);
+    return [...out, ...mo, ...(waiting ? ['END YOUR REPLY at the effect reaching her: she rolls the save with 🎲.'] : [])].join('\n');
+}
+
+/** Surprise: her fresh Stealth total against each foe's passive Perception (minus 5 for disadvantage against her). */
+function surpriseFor(foes, specs) {
+    const st = [...S.rolls].reverse().find((r) => r.fresh && r.kind === 'check' && norm(r.label) === 'stealth');
+    const dis = S.rs?.againstMe?.some((x) => rowOn(x) && norm(x.on) === 'perception');
+    const lines = [];
+    foes.forEach((f, i) => {
+        const sp = specs[i] || {};
+        if (sp.surprised === true || sp.asleep) { f.surprised = true; if (sp.asleep) addCond(f, 'asleep (unconscious)'); lines.push(`${f.name}: Surprised${sp.asleep ? ' (asleep)' : ' (the DM)'}`); return; }
+        if (sp.surprised === false || sp.alert) { lines.push(`${f.name}: not Surprised${sp.alert ? ' (Alert)' : ''}`); return; }
+        if (!st) return;
+        const pp = 10 + Number(f.build?.skills?.Perception ?? 0) - (dis ? 5 : 0);
+        const tot = st.results[0].total;
+        f.surprised = tot > pp;
+        lines.push(`${f.name}: passive Perception ${pp}${dis ? ' (−5: disadvantage against her)' : ''} vs her Stealth ${tot} — ${f.surprised ? 'Surprised' : 'not Surprised'}`);
+    });
+    return { lines, stealth: st ? st.results[0].total : null };
+}
+
+/** Her attacks, rolled one by one against their targets: the engine compares AC and applies the damage. */
+function resolveAttacks(t, req, opts, base) {
+    const c = S.combat;
+    const count = Math.max(1, Math.min(4, Number(req.count) || 1));
+    const targets = Array.isArray(opts.targets) && opts.targets.length ? opts.targets : (Array.isArray(req.targets) && req.targets.length ? req.targets : (req.target ? [req.target] : []));
+    const at = t.attack;
+    const melee = !MELEE_RANGED.test(`${at.name} ${at.note || ''}`) && !at.ranged;
+    const results = []; const notes = [];
+    for (let i = 0; i < count; i++) {
+        const f = findFoe(targets[i] || targets[targets.length - 1] || '', { living: true });
+        const A = [...base.A.filter((x) => !(i > 0 && /lucky/i.test(x)))]; const D = [...base.D];
+        if (c.hidden && !c.pcAttacked && f.surprised) A.push('unseen: striking from hiding');
+        if (hasCond(f, 'unconscious') || hasCond(f, 'asleep') || hasCond(f, 'paralyzed')) A.push(`${f.name} is ${foeCond(f).match(/unconscious|asleep|paralyzed/)[0]}`);
+        if (hasCond(f, 'prone')) (melee ? A : D).push(`${f.name} prone`);
+        if (hasCond(f, 'restrained') || hasCond(f, 'stunned') || hasCond(f, 'blinded')) A.push(`${f.name} ${foeCond(f).match(/restrained|stunned|blinded/)[0]}`);
+        if (c.vex && norm(c.vex) === norm(f.name)) { A.push('Vex'); c.vex = ''; }
+        if (hasCond(f, 'guided')) { A.push('Guiding Bolt'); dropCond(f, 'guided'); }
+        const net = A.length && D.length ? 'none' : A.length ? 'adv' : D.length ? 'dis' : 'none';
+        const ea = net === 'adv' && S.rs.elvenAccuracy && EA_ABIL.includes(t.ability);
+        const dice = Array.from({ length: net === 'none' ? 1 : ea ? 3 : 2 }, () => d(20));
+        const kept = net === 'adv' ? Math.max(...dice) : net === 'dis' ? Math.min(...dice) : dice[0];
+        const ex = i === 0 && opts.extra ? rollNamed(opts.extra) : null;
+        const total = kept + t.mod - base.exh + (ex ? ex.total : 0);
+        const ac = f.ac || f.build?.ac || 10;
+        let crit = kept >= (S.rs.critMin || 20);
+        let hit = kept !== 1 && (crit || total >= ac);
+        const downT = hasCond(f, 'unconscious') || hasCond(f, 'asleep') || hasCond(f, 'paralyzed');
+        if (hit && downT && melee) crit = true;
+        let shield = '';
+        if (hit && !crit && f.kit?.spells.includes('shield') && f.kit.slots[1] > 0 && total < ac + 5 && !downT && !f.surprised) { f.kit.slots[1] -= 1; hit = false; shield = `${f.name} casts Shield: AC ${ac + 5}`; }
+        const r = { dice, kept, total, target: f.name, ac, adv: net, A, D, ea, extra: ex ? `${ex.label} ${ex.text} = ${sgn(ex.total)}` : '' };
+        r.crit = crit && hit; r.fumble = kept === 1; r.hit = hit;
+        const dmg = rollDamage(at, { ...req, sneak: req.sneak || opts.ally }, { ...opts, cs: i === 0 ? opts.cs : 0, dmgExtra: i === 0 ? opts.dmgExtra : '' }, net);
+        r.dmg = dmg;
+        if (hit && dmg) {
+            const n = r.crit ? dmg.crit : dmg.normal;
+            r.applied = n;
+            r.harm = applyHarm({ kind: 'foe', label: f.name, ref: f, build: f.build }, n, { ko: !!opts.ko && melee, type: at.type });
+            r.after = foeState(f);
+            if (at.mastery === 'vex') c.vex = f.name;
+            if (at.onHit === 'prone' && f.hp > 0) { addCond(f, 'prone'); r.harm += '; knocked Prone'; }
+        }
+        if (shield) r.shield = shield;
+        c.pcAttacked = true;
+        results.push(r);
+    }
+    c.hidden = false;
+    c.pcActed = c.round;
+    notes.push(...moraleCheck());
+    return { results, notes };
+}
+
+/** Her answer to an incoming blow or spell: a reaction, or none. Returns the note text; the DM sees it in CURRENT STATE. */
+function answerIncoming(id, choice) {
+    const txt = answerIncoming0(id, choice);
+    S.rolls.push({ key: `ans:${id}`, kind: 'note', label: choice === 'take' || choice === 'save' ? 'No reaction' : 'Her reaction', text: txt.replace(/\n/g, ' | '), results: [], fresh: true, asked: true, A: [], D: [] });
+    if (S.rolls.length > 16) S.rolls.splice(0, S.rolls.length - 16);
+    ledger(`Answer: ${txt.replace(/\n/g, ' | ')}`);
+    return txt;
+}
+function answerIncoming0(id, choice) {
+    const c = S.combat; if (!c) throw new Error('No fight.');
+    const inc = (c.incoming || []).find((x) => x.id === id);
+    if (!inc) throw new Error('That has already been answered.');
+    const pc = { kind: 'pc', label: S.pc.name, ac: S.rs?.ac || 10 };
+    const rx = choice && choice !== 'take' && choice !== 'save' ? (S.rs.reactions || []).find((r) => norm(r.name) === norm(choice)) : null;
+    if (rx && !reactionsFor(inc).includes(rx)) throw new Error(`${rx.name} can't answer this (already used this round, nothing left, or it doesn't apply).`);
+    const spend = () => { if (rx?.res) { const k = findRes(rx.res); S.res[k].cur -= 1; } c.reaction = c.round; };
+    let txt = '';
+    c.incoming = c.incoming.filter((x) => x.id !== id);
+    if (inc.kind === 'hit') {
+        let n = inc.dmg;
+        if (rx?.kind === 'halve') { spend(); n = Math.floor(n / 2); txt = `${rx.name}: the blow is halved to ${n}. ${applyHarm(pc, n, { type: inc.type })}`; }
+        else if (rx?.kind === 'ac') { spend(); const nac = inc.ac + Number(rx.value || 0); txt = inc.total < nac ? `${rx.name}: AC ${nac} against ${inc.total} — the blow MISSES.` : `${rx.name}: AC ${nac} — still hits. ${applyHarm(pc, n, { type: inc.type })}`; }
+        else if (rx?.kind === 'reduce') { spend(); const r = rollDice(rx.dice || '1d8'); n = Math.max(0, n - r.total); txt = `${rx.name}: ${r.text} = ${r.total} off → ${n}. ${applyHarm(pc, n, { type: inc.type })}`; }
+        else txt = `${inc.from}'s blow lands. ${applyHarm(pc, n, { type: inc.type })}`;
+        return `${inc.text}\n${txt}`;
+    }
+    // a spell or a save effect
+    if (rx?.kind === 'counter') {
+        spend();
+        let ok = inc.lvl <= Number(rx.auto ?? 3);
+        let roll = '';
+        if (!ok) { const r = d(20); const tot = r + Number(rx.bonus || 0); ok = tot >= 10 + inc.lvl; roll = ` d20 ${r} ${sgn(rx.bonus || 0)} = ${tot} vs DC ${10 + inc.lvl} —`; }
+        let store = '';
+        if (ok && rx.store) { const k = findRes(rx.store); if (k) { const before = S.res[k].cur; S.res[k].cur = Math.min(S.res[k].max || 99, before + inc.lvl); store = ` ${S.res[k].label} ${before} → ${S.res[k].cur}${S.res[k].max && S.res[k].cur >= S.res[k].max ? ' (FULL: it blasts on its own)' : ''}.`; } }
+        return `${inc.text}\n${rx.name}:${roll} ${ok ? `the spell dies on her.${store}` : 'the spell gets through.'}${ok ? '' : ' ' + landSpell(inc)}`;
+    }
+    return `${inc.text}\n${landSpell(inc)}`;
+}
+
+/** A spell that reached her: an attack spell lands; a save spell asks her save (rolled now with her sheet). */
+function landSpell(inc) {
+    const pc = { kind: 'pc', label: S.pc.name };
+    const sp = inc.sp || {};
+    if (inc.attack) return applyHarm(pc, inc.dmg, { type: sp.type });
+    if (!sp.save) return applyHarm(pc, inc.dmg, { type: sp.type });
+    const rec = performRoll({ id: `inc-${inc.id}`, kind: 'save', name: sp.save, dc: inc.dc, reason: `${inc.from}: ${inc.spell}` }, {});
+    const tot = rec.results[0].total; const ok = tot >= inc.dc;
+    let s = `${rollText(rec, true)}`;
+    if (inc.dmg) { const n = ok ? (sp.half ? Math.floor(inc.dmg / 2) : 0) : inc.dmg; s += n ? `. ${applyHarm(pc, n, { type: sp.type })}` : '. No damage.'; }
+    if (!ok && sp.cond && !S.pc.conditions.some((x) => norm(x).startsWith(norm(sp.cond)))) { S.pc.conditions.push(sp.cond); s += ` She is ${sp.cond}${sp.note ? ` (${sp.note})` : ''}.`; }
+    return s;
+}
+
+/** Anything still waiting when the player moves on lands with no reaction. */
+function settleIncoming() {
+    if (!S?.combat?.incoming?.length) return [];
+    const out = [];
+    for (const inc of [...S.combat.incoming]) out.push(answerIncoming(inc.id, 'take'));
+    return out;
+}
+
+/** The fight as the DM needs it: order, each foe's state, what waits on her, and how to run a turn. */
+function combatNowText() {
+    const c = S.combat; if (!c) return [];
+    const L = [];
+    const order = (c.order || []).map((o) => {
+        const f = c.foes.find((x) => x.name === o.name);
+        const tag = f ? (foeOut(f) ? ` (${foeState(f)})` : f.surprised && c.round === 1 ? ' (Surprised: skips round 1)' : f.acted ? ' (acted)' : '') : norm(o.name) === norm(S.pc.name) && c.pcActed === c.round ? ' (acted)' : '';
+        return `${o.name} ${o.init}${tag}`;
+    });
+    L.push(`COMBAT — Round ${c.round}. Order: ${order.join(' → ')}`);
+    for (const f of c.foes) {
+        L.push(`  ${f.name}${f.role ? ` (${f.role})` : ''}: AC ${f.ac} | HP ${f.hp}/${f.hpMax} ${foeState(f)}${f.conditions ? ` | ${f.conditions}` : ''}${f.broken ? ' | BROKEN (morale): flees, surrenders or bargains' : ''} | atk ${sgn(f.build?.atk ?? 0)} ${f.build?.attacks || ''}${f.kit ? ` | ${kitText(f.kit)}` : ''}${f.note ? ` | ${f.note}` : ''}`);
+    }
+    if (c.hidden) L.push(`  ${S.pc.name} is unseen: her first attack has advantage against a Surprised foe.`);
+    if (c.vex) L.push(`  Vex: her next attack against ${c.vex} has advantage.`);
+    if (c.incoming?.length) L.push(`  WAITING FOR ${S.pc.name.toUpperCase()}'S ANSWER (the player taps 🎲): ${c.incoming.map((x) => x.text).join(' | ')}. Do not apply or narrate the result yet.`);
+    L.push(`  ${S.pc.name}: AC ${S.rs?.ac || '?'} | HP ${S.pc.hp}/${S.pc.hpMax}${reactionUsed() ? ' | reaction used this round' : ''}`);
+    if (!S.rs?.ac) L.push(`  WARNING: ${S.pc.name}'s AC is not on her roll sheet, so foes roll against AC 10. Tell the player in one line to reload it: 🎲 → ✏️ Roll sheet → 📦 Load from preset (or type her AC there).`);
+    L.push('COMBAT RULES (these replace the step-by-step combat in HOUSE RULES & COMBAT: no dm_roll attacks and no hand-kept HP in a fight; the engine runs the numbers, you decide what everyone tries and tell it): her attacks: dm_check attack with count and target (the player can change targets); the engine rolls, compares AC, adds Sneak Attack, Vex and crits, and applies the damage. Foes and companions: dm_combat attack (name, target, count), cast (a caster foe: spell, targets), area (a save effect on several). The results above and in tool answers are final: narrate them, never recompute or re-apply them, never change HP with dm_combat foe for something the engine already applied. A hit or spell on her waits for her answer: end your reply there. Round over: dm_combat round. Fight over: dm_combat end.');
+    return L;
 }
 
 // ---------------------------------------------------------------- attraction (0.18)
@@ -3743,6 +4355,13 @@ function onChatChanged() { loadStateFromChat(); updateInjections(); bgShown = ''
 
 function onGenerationStarted(type) {
     loadStateFromChat({ excludeLast: type === 'swipe' });
+    try {
+        const chat = ctx().chat || []; const last = chat[chat.length - 1];
+        if (S?.combat?.incoming?.length && last?.is_user && (!type || type === 'normal')) {
+            settleIncoming();
+            stampMessage(last);
+        }
+    } catch (e) { console.warn('[DM Engine] settle', e); }
     updateInjections();
 }
 
@@ -3933,7 +4552,7 @@ function onGenerationEnded() {
 }
 
 // exposed for testing and power users
-globalThis.DMEngine = { rollOpening, pickBg, normBg, applyBackground, editBackgrounds, get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle, worldMovesOn, mapFind, mapPath, mapPos, mapNowText, pacePopup, maybePacePopup, paceTurns, paceSig, paceNowText, effDanger, rollAttraction, attLine, attEvent, attBondCheck, ATT };
+globalThis.DMEngine = { rollOpening, pickBg, normBg, applyBackground, editBackgrounds, get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle, worldMovesOn, mapFind, mapPath, mapPos, mapNowText, pacePopup, maybePacePopup, paceTurns, paceSig, paceNowText, effDanger, rollAttraction, attLine, attEvent, attBondCheck, ATT, findFoe, combatant, applyHarm, attackFrom, castFrom, areaEffect, resolveAttacks, answerIncoming, settleIncoming, combatNowText, casterKit, moraleCheck, SPELL_KITS, onGenerationStarted };
 
 jQuery(async () => {
     const c = ctx();

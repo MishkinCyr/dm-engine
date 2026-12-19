@@ -221,7 +221,29 @@
       "hp": 30,
       "hpMax": 30,
       "mood": "",
-      "position": "on the grave marker"
+      "position": "on the grave marker",
+      "build": {
+        "cr": "1",
+        "ac": 18,
+        "hp": 30,
+        "init": 4,
+        "atk": 7,
+        "attacks": "1x 1d4+4",
+        "dc": 14,
+        "saves": {
+          "DEX": 7,
+          "CHA": 6,
+          "CON": 1,
+          "WIS": 2
+        },
+        "skills": {
+          "Perception": 5,
+          "Stealth": 10,
+          "Acrobatics": 7,
+          "Sleight of Hand": 7
+        },
+        "note": "Tiny sprite; fly 40, hover; resist force, lightning; immune charmed. Needle 1d4+4 piercing. Sleep Dust (3/long rest): DC 13 CON or Unconscious 1 min. Nexus Lightning (1/long rest): 60-ft line, 6d6 lightning, DC 14 DEX half. Superior Invisibility."
+      }
     }
   },
   "fronts": [],
@@ -609,7 +631,8 @@
         "dmg": "1d6+7",
         "type": "slashing",
         "sneak": true,
-        "item": "Scimitar +1"
+        "item": "Scimitar +1",
+        "mastery": "nick"
       },
       {
         "name": "Shortsword +1",
@@ -618,7 +641,8 @@
         "dmg": "1d6+7",
         "type": "piercing",
         "sneak": true,
-        "item": "Shortsword +1"
+        "item": "Shortsword +1",
+        "mastery": "vex"
       },
       {
         "name": "Bite (wolf form)",
@@ -627,7 +651,8 @@
         "dmg": "1d6+6",
         "type": "piercing",
         "sneak": true,
-        "note": "Medium or smaller target: Prone (once per turn)"
+        "note": "Medium or smaller target: Prone (once per turn)",
+        "onHit": "prone"
       },
       {
         "name": "Unarmed strike",
@@ -655,6 +680,38 @@
         "on": "Perception",
         "why": "Cloak of Elvenkind (blue mantle): disadvantage on Perception to see her",
         "item": "Blue mantle"
+      }
+    ],
+    "ac": 21,
+    "resist": [
+      "cold"
+    ],
+    "reactions": [
+      {
+        "name": "Uncanny Dodge",
+        "kind": "halve"
+      },
+      {
+        "name": "Defensive Duelist",
+        "kind": "ac",
+        "value": 3,
+        "melee": true,
+        "item": "Scimitar +1"
+      },
+      {
+        "name": "Parry",
+        "kind": "reduce",
+        "dice": "1d8+6",
+        "res": "Superiority Dice",
+        "maneuver": "Parry"
+      },
+      {
+        "name": "Counterspell",
+        "kind": "counter",
+        "res": "Counterspell/Dispel",
+        "auto": 3,
+        "bonus": 8,
+        "store": "Reservoir"
       }
     ]
   },
