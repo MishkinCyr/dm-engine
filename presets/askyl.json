@@ -713,7 +713,10 @@
         "bonus": 8,
         "store": "Reservoir"
       }
-    ]
+    ],
+    "speed": 40,
+    "maxAttacks": 4,
+    "bonusAttack": true
   },
   "tables": {
     "regions": {

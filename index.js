@@ -2,7 +2,9 @@
 // State lives in the chat: each change attaches a snapshot to a chat message,
 // so swiping, deleting, or branching always matches what is in the story.
 
-const VERSION = '0.19.0';
+import * as BM from './battlemap.js';
+
+const VERSION = '0.20.0';
 const INJECT_NOW = 'dm_engine_now';
 const INJECT_WORLD = 'dm_engine_world';
 const LEDGER_KEEP = 80;
@@ -674,6 +676,9 @@ function normRollSheet(r) {
     for (const k of ['abil', 'saves', 'skills', 'tools', 'passive']) o[k] = Object.fromEntries(Object.entries(o[k] || {}).filter(([a]) => String(a).trim()).map(([a, b]) => [String(a).trim(), Number(b) || 0]));
     o.attacks = (Array.isArray(o.attacks) ? o.attacks : []).filter((a) => a && String(a.name || '').trim()).map((a) => ({ name: String(a.name).trim(), bonus: Number(a.bonus) || 0, ability: String(a.ability || 'DEX').toUpperCase().slice(0, 3), dmg: String(a.dmg || '').trim(), type: String(a.type || ''), sneak: !!a.sneak, note: String(a.note || ''), item: String(a.item || '').trim(), mastery: String(a.mastery || '').trim().toLowerCase(), onHit: String(a.onHit || '').trim().toLowerCase(), ranged: !!a.ranged }));
     o.ac = Number(o.ac) || 0;
+    o.speed = Number(o.speed) || 0;
+    o.maxAttacks = Number(o.maxAttacks) || 0;
+    o.bonusAttack = !!o.bonusAttack;
     o.resist = (Array.isArray(o.resist) ? o.resist : String(o.resist || '').split(/[,;]/)).map((x) => String(x).trim().toLowerCase()).filter(Boolean);
     o.reactions = (Array.isArray(o.reactions) ? o.reactions : []).filter((x) => x && String(x.name || '').trim()).map((x) => ({ name: String(x.name).trim(), kind: ['halve', 'ac', 'reduce', 'counter'].includes(x.kind) ? x.kind : 'halve', value: Number(x.value) || 0, dice: String(x.dice || ''), res: String(x.res || ''), item: String(x.item || ''), maneuver: String(x.maneuver || ''), melee: !!x.melee, auto: x.auto === undefined ? 3 : Number(x.auto), bonus: Number(x.bonus) || 0, store: String(x.store || '') }));
     for (const k of ['autoAdv', 'autoDis', 'againstMe']) o[k] = (Array.isArray(o[k]) ? o[k] : []).filter((x) => x && String(x.on || '').trim()).map((x) => ({ on: String(x.on).trim(), why: String(x.why || ''), item: String(x.item || '').trim() }));
@@ -1710,9 +1715,11 @@ const TOOLS = [
     {
         name: 'dm_combat',
         displayName: 'Combat',
-        description: 'Run a fight. The engine does the arithmetic: hits, damage, HP, who is down, morale, reactions. You decide what everyone tries and tell the story. action start: foes [{name, role, cr, morale, caster, surprised, asleep, alert}]; repeated names are numbered (Orc 1, Orc 2...), each rolls its own initiative; caster (arcane|divine|primal|occult) gives a foe spells by its CR; surprised/asleep/alert set surprise by hand, otherwise her fresh Stealth roll is compared to each passive Perception. Needs a built encounter (dm_encounter), foes with builds, or unbuilt_reason. attack: a foe or companion attacks (name, target: the PC by default, a companion or a foe; count defaults to its row; adv/adv_why; reach melee|ranged; weapon; type; damage to override). cast: a caster foe casts (name, spell, targets). area: a save effect on several (source, what, targets, save, dc, damage, half, type, condition; use: a limited use to spend, e.g. "Drizzle: Nexus Lightning"; spell_level if she could Counterspell it). foe: change one foe by hand (name; hp_change, conditions, fled, acted, note) for what the engine does not do. round: next round. positions: text. end: fight over. Her own attacks are never here: ask with dm_check attack (with target).',
+        description: 'Run a fight on a battle map. The engine does the arithmetic and the measuring: positions, movement, reach, opportunity attacks, hits, damage, HP, who is down, morale, reactions. You decide what everyone tries and tell the story. start also takes map (the layout in words; see map). move: a foe or companion moves (name, to, dash, disengage); leaving someone\'s reach draws their opportunity attack. attack moves the attacker toward a melee target on its own if it can reach this turn. action start: foes [{name, role, cr, morale, caster, surprised, asleep, alert}]; repeated names are numbered (Orc 1, Orc 2...), each rolls its own initiative; caster (arcane|divine|primal|occult) gives a foe spells by its CR; surprised/asleep/alert set surprise by hand, otherwise her fresh Stealth roll is compared to each passive Perception. Needs a built encounter (dm_encounter), foes with builds, or unbuilt_reason. attack: a foe or companion attacks (name, target: the PC by default, a companion or a foe; count defaults to its row; adv/adv_why; reach melee|ranged; weapon; type; damage to override). cast: a caster foe casts (name, spell, targets). area: a save effect on several (source, what, targets, save, dc, damage, half, type, condition; use: a limited use to spend, e.g. "Drizzle: Nexus Lightning"; spell_level if she could Counterspell it). foe: change one foe by hand (name; hp_change, conditions, fled, acted, note) for what the engine does not do. round: next round. positions: text. end: fight over. Her own attacks are never here: ask with dm_check attack (with target).',
         properties: {
-            action: { type: 'string', enum: ['start', 'attack', 'cast', 'area', 'foe', 'round', 'positions', 'end'] },
+            action: { type: 'string', enum: ['start', 'move', 'attack', 'cast', 'area', 'foe', 'map', 'round', 'positions', 'end'] },
+            map: { type: 'object', description: 'start (or action map): the battlefield in words. size [w,h] squares (default 16x16, 5 ft each); ground "forest" for scattered trees; features [{name, kind (trees, brush, water, fire, wall, rock, pit, mark), at ("center", "north", "west of fire", "15 ft east of the timber stack", or a square like F7), size [w,h]}]; place {name: spot} for anyone (foes, the PC, companions). Unplaced foes go to the middle, the PC 30 ft south of the first foe, companions beside her.', properties: { size: { type: 'array', items: { type: 'integer' } }, ground: { type: 'string' }, features: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, kind: { type: 'string' }, at: { type: 'string' }, size: { type: 'array', items: { type: 'integer' } } } } }, place: { type: 'object', additionalProperties: { type: 'string' } } } },
+            to: { type: 'string', description: 'move: where (a person: stops next to them; a square F7; a feature; "away from X"; "north of X")' }, dash: { type: 'boolean' }, disengage: { type: 'boolean' }, at: { type: 'string', description: 'cast/area: where the area is centred (a person, square or feature); the engine finds who is inside' }, shape: { type: 'string', enum: ['sphere', 'cube', 'line', 'cone', 'emanation'] }, size: { type: 'integer', description: 'area size in feet (radius, side or length)' },
             order: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, init: { type: 'integer' } } } },
             foes: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, role: { type: 'string' }, cr: { type: 'string' }, hp: { type: 'integer' }, morale: { type: 'integer' }, stats: { type: 'string', description: 'extra notes: features, Edge, "resist fire"' }, caster: { type: 'string', enum: ['arcane', 'divine', 'primal', 'occult'] }, surprised: { type: 'boolean' }, asleep: { type: 'boolean' }, alert: { type: 'boolean' } } } },
             name: { type: 'string' }, target: { type: 'string' }, targets: { type: 'array', items: { type: 'string' } }, count: { type: 'integer' },
@@ -1758,13 +1765,32 @@ const TOOLS = [
                 for (const [n, p] of Object.entries(S.people)) if (p.companion && p.present && p.build?.init !== undefined && !order.some((o) => norm(o.name) === norm(n))) { const r = d(20); order.push({ name: n, init: r + p.build.init }); lines.push(`${n} d20 ${r} ${sgn(p.build.init)} = ${r + p.build.init}`); }
                 const pcIn = order.some((o) => norm(o.name) === norm(pcName));
                 S.combat = { round: 1, order: order.sort((x, y) => (y.init || 0) - (x.init || 0)), foes, positions: a.positions || '', incoming: [], morale: {}, vex: '', hidden: false, pcAttacked: false };
+                S.combat.map = setupMap(a.map, foes);
                 const sur = surpriseFor(foes, specs);
                 if (sur.stealth !== null && foes.some((f) => f.surprised)) S.combat.hidden = true;
                 S.scene.encounter = '';
                 ledger(`Combat started: ${foes.map((f) => f.name).join(', ')}${a.unbuilt_reason ? ` (unbuilt: ${a.unbuilt_reason})` : ''}`);
-                return [`Combat started. Order: ${S.combat.order.map((o) => `${o.name} ${o.init}`).join(', ')}.`, lines.length ? `Initiative rolled by the engine: ${lines.join('; ')}.` : '', pcIn ? '' : `${pcName} has no initiative yet: ask for it with dm_check (initiative). The engine puts it into the order when it is rolled.`, sur.lines.length ? `Surprise: ${sur.lines.join('; ')}.` : 'Surprise: nobody marked; if she struck from hiding, give surprised/asleep per foe next time, or ask her Stealth before starting.', ...extra, `Foes: ${foes.map((f) => `${f.name} [${f.stats}${f.hp !== f.build.hp ? ` | HP ${f.hp}` : ''}${f.kit ? ` | ${kitText(f.kit)}` : ''}]`).join(' || ')}`, 'Her attacks: dm_check attack with a target. Foes and companions: dm_combat attack / cast / area. The engine applies the results.'].filter(Boolean).join('\n');
+                return [`Combat started. Order: ${S.combat.order.map((o) => `${o.name} ${o.init}`).join(', ')}.`, lines.length ? `Initiative rolled by the engine: ${lines.join('; ')}.` : '', pcIn ? '' : `${pcName} has no initiative yet: ask for it with dm_check (initiative). The engine puts it into the order when it is rolled.`, sur.lines.length ? `Surprise: ${sur.lines.join('; ')}.` : 'Surprise: nobody marked; if she struck from hiding, give surprised/asleep per foe next time, or ask her Stealth before starting.', ...extra, `Foes: ${foes.map((f) => `${f.name} [${f.stats}${f.hp !== f.build.hp ? ` | HP ${f.hp}` : ''}${f.kit ? ` | ${kitText(f.kit)}` : ''}]`).join(' || ')}`, ...mapNowLines(), 'The player can open the map and fix the layout before anyone acts. Her moves and attacks: she makes them (dm_check attack with a target she can reach). Foes and companions: dm_combat move / attack / cast / area. The engine applies the results.'].filter(Boolean).join('\n');
             }
             if (!S.combat) throw new Error('No combat in progress.');
+            if (a.action === 'move') {
+                const who = combatant(a.name);
+                if (who.kind === 'pc') throw new Error(`${S.pc.name} moves herself (the player, with the map or 🎲). Describe where she could go instead.`);
+                if (who.kind === 'foe' && who.ref.surprised && S.combat.round === 1) throw new Error(`${who.label} is Surprised and loses its first turn.`);
+                if (who.kind === 'foe' && !standing(who.label)) throw new Error(`${who.label} is ${foeState(who.ref)}.`);
+                const r = moveOne(who.label, a.to, { dash: !!a.dash, disengage: !!a.disengage });
+                const lines = [r.text, ...opportunities(who.label, r.oas)];
+                if (who.kind === 'foe' && a.dash) who.ref.acted = true;
+                ledger(`Move: ${lines.join(' | ')}`);
+                return lines.join('\n');
+            }
+            if (a.action === 'map') {
+                const m = bm(); if (!m) throw new Error('No battle map in this fight.');
+                for (const f of Array.isArray(a.map?.features) ? a.map.features : []) BM.addFeature(m, f);
+                for (const [n, spot] of Object.entries(a.map?.place || {})) BM.place(m, combatant(n).label, spot);
+                ledger('Map changed');
+                return mapNowLines().join('\n');
+            }
             if (a.action === 'attack') return attackFrom(a);
             if (a.action === 'cast') return castFrom(a);
             if (a.action === 'area') return areaEffect(a);
@@ -1782,7 +1808,7 @@ const TOOLS = [
             if (a.action === 'round') {
                 const c = S.combat;
                 if (c.incoming?.length) throw new Error(`${S.pc.name} hasn't answered: ${c.incoming.map((x) => x.text).join(' | ')}. End your reply there; the round moves on after.`);
-                c.round += 1; c.foes.forEach((f) => { f.acted = false; if (c.round >= 2) f.surprised = false; }); c.hidden = false;
+                c.round += 1; c.foes.forEach((f) => { f.acted = false; if (c.round >= 2) f.surprised = false; }); c.hidden = false; c.offers = [];
                 ledger(`Round ${c.round}`);
                 const waiting = c.foes.filter((f) => !foeOut(f)).map((f) => f.name);
                 return `Round ${c.round}. Order: ${c.order.map((o) => o.name).join(' → ')}. Still fighting: ${waiting.join(', ') || 'nobody'}.`;
@@ -1827,6 +1853,7 @@ const TOOLS = [
                 const t = rollTarget(kind, kind === 'initiative' ? 'init' : r.name || '');
                 const already = S.pending.find((x) => !x.thisCall && x.kind === kind && norm(x.name) === norm(kind === 'initiative' ? 'Initiative' : t.label) && (x.dc ?? null) === (Number.isInteger(r.dc) ? r.dc : null));
                 if (already) { dup.push(pendingText(already)); continue; }
+                if (/luck/i.test(r.adv_why || '')) { r.adv = 'none'; r.adv_why = ''; }
                 const p = { id: `${Date.now().toString(36)}-${(++askSeq).toString(36)}-${Math.random().toString(36).slice(2, 6)}`, kind, name: kind === 'initiative' ? 'Initiative' : t.label, adv: r.adv || 'none', adv_why: r.adv_why || '', dc: Number.isInteger(r.dc) ? r.dc : null, hidden_dc: !!r.hidden_dc, vs: r.vs || '', count: kind === 'attack' ? Math.max(1, Math.min(4, r.count || 1)) : 1, sneak: r.sneak, reason: r.reason || '', target: r.target || '', targets: Array.isArray(r.targets) ? r.targets : [] };
                 if (kind === 'attack' && S.combat) for (const tn of [p.target, ...p.targets].filter(Boolean)) findFoe(tn, { living: true });
                 S.pending.push({ ...p, thisCall: true });
@@ -2350,7 +2377,13 @@ async function showRolls() {
     const luck = lk ? S.res[lk].cur : 0;
     const id = `dme_roll_${Date.now()}`;
     let h = `<h3>🎲 Rolls</h3><div id="${id}">`;
-    const foeOpts = (sel) => livingFoes().map((f) => `<option value="${esc(f.name)}" ${norm(sel) === norm(f.name) ? 'selected' : ''}>${esc(f.name)} (${foeState(f)}${f.conditions ? `, ${esc(f.conditions)}` : ''})</option>`).join('');
+    const foeOpts = (sel, weapon = '') => {
+        const wAt = S.rs.attacks.find((x) => norm(x.name) === norm(weapon));
+        const ranged = wAt ? (MELEE_RANGED.test(`${wAt.name} ${wAt.note || ''}`) || wAt.ranged) : false;
+        const list = livingFoes().filter((f) => ranged || !bm() || canStrike(S.pc.name, f.name));
+        if (!list.length) return '<option value="">— nobody within reach: move first —</option>';
+        return list.map((f) => `<option value="${esc(f.name)}" ${norm(sel) === norm(f.name) ? 'selected' : ''}>${esc(f.name)} (${foeState(f)}${f.conditions ? `, ${esc(f.conditions)}` : ''}${bm() ? `, ${distFt(S.pc.name, f.name)} ft` : ''})</option>`).join('');
+    };
     const incoming = S.combat?.incoming || [];
     if (incoming.length) {
         h += '<h4>⚠️ Coming at you</h4>';
@@ -2360,6 +2393,15 @@ async function showRolls() {
             h += `<div class="dme-req"><div>${esc(inc.kind === 'hit' ? `${inc.from}'s ${inc.crit ? 'critical ' : ''}hit: ${inc.dmg}${inc.type ? ' ' + inc.type : ''} damage` : inc.text)}</div><div class="dme-row">${rx.map((r) => `<div class="menu_button" data-inc="${esc(inc.id)}" data-rx="${esc(r.name)}">🛡️ ${esc(r.name)}${r.kind === 'halve' ? ' (half damage)' : r.kind === 'ac' ? ` (+${r.value} AC)` : r.kind === 'reduce' ? ` (−${esc(r.dice)})` : ''}</div>`).join('')}<div class="menu_button" data-inc="${esc(inc.id)}" data-rx="${inc.kind === 'hit' || inc.attack ? 'take' : 'save'}">${esc(base)}</div></div>${reactionUsed() ? '<span class="dme-muted">Your reaction is spent this round.</span>' : ''}</div>`;
         }
     }
+    if (S.combat?.offers?.length && !reactionUsed()) {
+        h += '<h4>⚔️ Opportunity attack</h4>';
+        for (const o of S.combat.offers) h += `<div class="dme-req"><span>${esc(o.foe)} is leaving your reach.</span> <select class="text_pole" data-ow="${esc(o.id)}">${S.rs.attacks.filter((x) => rowOn({ item: x.item })).map((x) => `<option>${esc(x.name)}</option>`).join('')}</select> <div class="menu_button" data-op="${esc(o.id)}">⚔️ Strike</div> <div class="menu_button" data-op="${esc(o.id)}" data-skip>Let it go</div></div>`;
+    }
+    if (bm() && S.pc.hp > 0) {
+        const t = turnOf(S.pc.name); const left = speedOf(S.pc.name) * (t.dash ? 2 : 1) - t.moved;
+        const dests = [...livingFoes().filter((f) => !canStrike(S.pc.name, f.name)).map((f) => [f.name, `next to ${f.name} (${distFt(S.pc.name, f.name)} ft)`]), ...bm().features.map((f) => [f.name, `to the ${f.name}`])];
+        h += `<h4>🏃 Move <span class="dme-muted">(${S.pc.name} at ${sq(S.pc.name)}; ${Math.max(0, left)} ft left)</span></h4><div class="dme-row"><select class="text_pole" data-o="moveto"><option value="">— stay —</option>${dests.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select><label class="dme-field dme-check"><input type="checkbox" data-o="dash"><span>Dash</span></label><label class="dme-field dme-check"><input type="checkbox" data-o="disengage"><span>Disengage</span></label><div class="menu_button" data-move>🏃 Move</div><div class="menu_button" data-map>🗺️ Map</div></div><p class="dme-muted">Dash or Disengage uses your bonus action: one attack fewer. Leaving a foe's reach without Disengage draws its opportunity attack.</p>`;
+    }
     if (S.pending.length) {
         h += '<h4>The DM asks for</h4>';
         for (const p of S.pending) {
@@ -2367,7 +2409,7 @@ async function showRolls() {
             let tg = '';
             if (p.kind === 'attack' && S.combat && livingFoes().length) {
                 const n = Math.max(1, Math.min(4, p.count || 1));
-                tg = '<div class="dme-row">' + Array.from({ length: n }, (_, i) => `<label class="dme-field"><span>Attack ${i + 1} target</span><select class="text_pole" data-tg="${esc(p.id)}">${foeOpts(p.targets?.[i] || p.target || '')}</select></label>`).join('') + '</div>';
+                tg = '<div class="dme-row">' + Array.from({ length: n }, (_, i) => `<label class="dme-field"><span>Attack ${i + 1} target</span><select class="text_pole" data-tg="${esc(p.id)}">${foeOpts(p.targets?.[i] || p.target || '', p.name)}</select></label>`).join('') + '</div>';
             }
             h += `<div class="dme-req"><div class="menu_button dme-rollbtn" data-pid="${esc(p.id)}">🎲 ${esc(pendingText(p))}</div>${t ? `<span class="dme-muted">${sgn(t.mod)}${p.reason ? ' · ' + esc(p.reason) : ''}</span>` : ''}${tg}</div>`;
         }
@@ -2398,15 +2440,18 @@ async function showRolls() {
     let typedChanged = false;
     const readOpts = (dlg) => {
         const v = (k) => dlg.querySelector(`[data-o="${k}"]`);
-        return { lucky: !!v('lucky')?.checked, extra: v('extra')?.value.trim(), dmgExtra: v('dmgExtra')?.value.trim(), cs: Number(v('cs')?.value) || 0, sneak: !!v('sneak')?.checked || !!v('ally')?.checked, ally: !!v('ally')?.checked, ko: !!v('ko')?.checked, target: v('target')?.value || '', what: v('what')?.value, adv: v('adv')?.value, count: Number(v('count')?.value) || 1, allowTyped: !!v('allowTyped')?.checked, msg: v('msg')?.value ?? '', autosend: !!v('autosend')?.checked };
+        return { moveto: v('moveto')?.value || '', dash: !!v('dash')?.checked, disengage: !!v('disengage')?.checked, lucky: !!v('lucky')?.checked, extra: v('extra')?.value.trim(), dmgExtra: v('dmgExtra')?.value.trim(), cs: Number(v('cs')?.value) || 0, sneak: !!v('sneak')?.checked || !!v('ally')?.checked, ally: !!v('ally')?.checked, ko: !!v('ko')?.checked, target: v('target')?.value || '', what: v('what')?.value, adv: v('adv')?.value, count: Number(v('count')?.value) || 1, allowTyped: !!v('allowTyped')?.checked, msg: v('msg')?.value ?? '', autosend: !!v('autosend')?.checked };
     };
     const r = await c.callGenericPopup(`<div class="dme-wrap dme-form">${h}</div>`, c.POPUP_TYPE.TEXT, '', {
         wide: true, large: true, allowVerticalScrolling: true, leftAlign: true, okButton: 'Close', customButtons: [{ text: '✏️ Roll sheet', result: 1001 }],
         onOpen: (pp) => {
             const root = pp.dlg.querySelector(`#${id}`);
             root.addEventListener('click', (e) => {
-                const b = e.target.closest('[data-pid],[data-free],[data-inc]');
+                const b = e.target.closest('[data-pid],[data-free],[data-inc],[data-move],[data-map],[data-op]');
                 if (!b) return;
+                if (b.hasAttribute('data-map')) { action = { map: true }; pp.complete(4001); return; }
+                if (b.hasAttribute('data-move')) { const o = readOpts(pp.dlg); if (!o.moveto) { toast('Choose where to move.', 'warning'); return; } action = { move: true, o }; pp.complete(4001); return; }
+                if (b.hasAttribute('data-op')) { const id0 = b.getAttribute('data-op'); action = { op: id0, skip: b.hasAttribute('data-skip'), weapon: pp.dlg.querySelector(`[data-ow="${id0}"]`)?.value, o: readOpts(pp.dlg) }; pp.complete(4001); return; }
                 if (b.hasAttribute('data-inc')) { action = { inc: b.getAttribute('data-inc'), rx: b.getAttribute('data-rx'), o: readOpts(pp.dlg) }; pp.complete(4001); return; }
                 if (b.hasAttribute('data-free') && !pp.dlg.querySelector('[data-o="what"]')?.value) { toast('Choose what to roll first.', 'warning'); return; }
                 if (b.hasAttribute('data-free') && S.combat && livingFoes().length && /^attack\|/.test(pp.dlg.querySelector('[data-o="what"]').value) && !pp.dlg.querySelector('[data-o="target"]')?.value) { toast('Pick a target for the attack.', 'warning'); return; }
@@ -2422,6 +2467,22 @@ async function showRolls() {
     if (r === 1001) return editRollSheet();
     if (typedChanged) { ledger(`Typed totals ${S.meta.allowTyped ? 'allowed' : 'not allowed'}`); await postNote(`⚙️ Typed totals are ${S.meta.allowTyped ? 'now accepted as unverified' : 'no longer accepted: only engine rolls count'}.`); }
     if (!action) return;
+    if (action.map) return showBattleMap().then(() => showRolls());
+    if (action.move) {
+        try { const txt = movePC(action.o.moveto, { dash: action.o.dash, disengage: action.o.disengage }); await postNote(`🏃 ${esc(txt).replace(/\n/g, '<br>')}`); } catch (e) { toast(e.message, 'error'); }
+        setSendDraft(action.o.msg); return showRolls();
+    }
+    if (action.op) {
+        const o = (S.combat?.offers || []).find((x) => x.id === action.op);
+        S.combat.offers = (S.combat.offers || []).filter((x) => x.id !== action.op);
+        if (o && !action.skip) {
+            try {
+                const rec = performRoll({ kind: 'attack', name: action.weapon, count: 1, reason: `opportunity attack on ${o.foe}` }, { targets: [o.foe], opportunity: true });
+                await postNote(`⚔️ ${esc(rollText(rec, true))}`);
+            } catch (e) { toast(e.message, 'error'); }
+        }
+        return showRolls();
+    }
     if (action.inc) {
         try {
             const txt = answerIncoming(action.inc, action.rx);
@@ -2471,7 +2532,7 @@ async function sendToDm(text) {
 async function editRollSheet(draftIn = null) {
     const rs = normRollSheet(draftIn || S.rs || {});
     let h = '<h3>✏️ Roll sheet</h3><p class="dme-muted">The numbers the engine rolls with. Totals already include proficiency, expertise and magic. "Applies to" for advantage rows: a skill (Stealth), save:DEX, check:DEX, attack:Pow-Pow, attacks (all), or init.</p>';
-    h += '<div class="dme-row">' + field('Armour Class', 'ac', rs.ac, 'number') + field('Resists (damage types, comma)', 'resist', rs.resist.join(', ')) + '</div>';
+    h += '<div class="dme-row">' + field('Armour Class', 'ac', rs.ac, 'number') + field('Speed (ft)', 'speed', rs.speed || 30, 'number') + field('Attacks per turn (0 = no limit)', 'maxAttacks', rs.maxAttacks, 'number') + field('Resists (damage types, comma)', 'resist', rs.resist.join(', ')) + '</div>';
     h += '<div class="dme-row">' + field('Initiative bonus', 'init', rs.init, 'number') + field('Sneak Attack dice (e.g. 3d6, blank if none)', 'sneak', rs.sneak) + field('Crits on (natural)', 'critMin', rs.critMin, 'number') + field('Lucky use name', 'luckyRes', rs.luckyRes) + '</div>';
     h += field('Elven Accuracy: with advantage on a DEX, INT, WIS or CHA attack, roll three d20s', 'elvenAccuracy', rs.elvenAccuracy, 'check');
     h += '<h3>Ability modifiers</h3>' + editTable('abil', [{ k: 'k', label: 'Ability' }, { k: 'v', label: 'Mod', type: 'number', def: 0 }], ABIL.map((a) => ({ k: a, v: rs.abil[a] ?? 0 })), '+ Add');
@@ -2510,7 +2571,7 @@ async function editRollSheet(draftIn = null) {
     const f = captured.fields; const t = captured.tables;
     const kv = (rows) => Object.fromEntries((rows || []).filter((x) => String(x.k).trim()).map((x) => [String(x.k).trim(), Number(x.v) || 0]));
     const next = normRollSheet({
-        ac: f.ac, resist: f.resist, reactions: S.rs?.reactions || [],
+        ac: f.ac, resist: f.resist, reactions: S.rs?.reactions || [], speed: f.speed, maxAttacks: f.maxAttacks, bonusAttack: S.rs?.bonusAttack,
         init: f.init, sneak: f.sneak, critMin: f.critMin, luckyRes: f.luckyRes, elvenAccuracy: f.elvenAccuracy,
         abil: Object.fromEntries(Object.entries(kv(t.abil)).map(([k, v]) => [abilKey(k) || k.toUpperCase(), v])),
         saves: Object.fromEntries(Object.entries(kv(t.saves)).map(([k, v]) => [abilKey(k) || k.toUpperCase(), v])),
@@ -2722,10 +2783,20 @@ function attackFrom(a) {
     }
     const tgt = combatant(a.target);
     const m = String(b.attacks || '').match(/^(\d+)x\s*(.+)$/);
-    const count = Math.max(1, Math.min(4, Number(a.count) || (m ? Number(m[1]) : 1)));
+    const count = Math.max(1, Math.min(4, a.opportunity ? 1 : Number(a.count) || (m ? Number(m[1]) : 1)));
     const dmgF = a.damage || (m ? m[2] : String(b.attacks || '1d6'));
     const melee = a.reach ? a.reach !== 'ranged' : !MELEE_RANGED.test(`${a.weapon || ''} ${dmgF}`);
     const out = []; let pending = 0;
+    // On the map, a melee attacker must be next to its target: it closes the distance first if it can this turn.
+    if (bm() && melee && !a.opportunity && !canStrike(atk.label, tgt.label)) {
+        const mv = moveOne(atk.label, tgt.label, {});
+        out.push(mv.text, ...opportunities(atk.label, mv.oas));
+        if (!canStrike(atk.label, tgt.label)) {
+            if (atk.kind === 'foe') atk.ref.acted = true;
+            ledger(`Attack: ${out.join(' / ')}`);
+            return [...out, `${atk.label} can't reach ${tgt.label} this turn (${distFt(atk.label, tgt.label)} ft away): no attack.`].join('\n');
+        }
+    }
     for (let i = 0; i < count; i++) {
         if (tgt.kind === 'foe' && foeOut(tgt.ref)) { out.push(`${tgt.label} is already ${foeState(tgt.ref)}; the rest of the attacks have no target.`); break; }
         if (tgt.kind === 'pc' && S.pc.hp <= 0 && i > 0 && !melee) break;
@@ -2773,20 +2844,20 @@ const SPELL_KITS = {
     'magic missile': { lvl: 1, kind: 'auto', dmg: '3d4+3', type: 'force', note: 'never misses' },
     'shield': { lvl: 1, kind: 'reaction', note: '+5 AC against a hit (the engine spends it on its own)' },
     'hold person': { lvl: 2, kind: 'save', save: 'WIS', cond: 'Paralyzed', note: 'a new WIS save at the end of each of her turns ends it' },
-    'fireball': { lvl: 3, kind: 'save', save: 'DEX', dmg: '8d6', half: true, type: 'fire', area: true },
-    'cone of cold': { lvl: 5, kind: 'save', save: 'CON', dmg: '8d8', half: true, type: 'cold', area: true },
+    'fireball': { lvl: 3, kind: 'save', save: 'DEX', dmg: '8d6', half: true, type: 'fire', area: true, shape: 'sphere', size: 20 },
+    'cone of cold': { lvl: 5, kind: 'save', save: 'CON', dmg: '8d8', half: true, type: 'cold', area: true, shape: 'cone', size: 60 },
     'sacred flame': { lvl: 0, kind: 'save', save: 'DEX', dmg: ['1d8', '2d8', '3d8', '4d8'], type: 'radiant' },
     'guiding bolt': { lvl: 1, kind: 'attack', dmg: '4d6', type: 'radiant', note: 'the next attack against the target has advantage' },
     'cure wounds': { lvl: 1, kind: 'heal', dmg: '2d8+3' },
     'spiritual weapon': { lvl: 2, kind: 'attack', dmg: '1d8+3', type: 'force', note: 'a bonus action; it stays and strikes again each turn' },
-    'spirit guardians': { lvl: 3, kind: 'save', save: 'WIS', dmg: '3d8', half: true, type: 'radiant', area: true },
-    'flame strike': { lvl: 5, kind: 'save', save: 'DEX', dmg: '8d6', half: true, type: 'fire', area: true },
+    'spirit guardians': { lvl: 3, kind: 'save', save: 'WIS', dmg: '3d8', half: true, type: 'radiant', area: true, shape: 'emanation', size: 15, self: true },
+    'flame strike': { lvl: 5, kind: 'save', save: 'DEX', dmg: '8d6', half: true, type: 'fire', area: true, shape: 'sphere', size: 10 },
     'thorn whip': { lvl: 0, kind: 'attack', dmg: ['1d6', '2d6', '3d6', '4d6'], type: 'piercing', note: 'pulls the target 10 ft closer' },
-    'entangle': { lvl: 1, kind: 'save', save: 'STR', cond: 'Restrained', area: true },
-    'thunderwave': { lvl: 1, kind: 'save', save: 'CON', dmg: '2d8', half: true, type: 'thunder', note: 'pushed 10 ft on a failure' },
+    'entangle': { lvl: 1, kind: 'save', save: 'STR', cond: 'Restrained', area: true, shape: 'cube', size: 20 },
+    'thunderwave': { lvl: 1, kind: 'save', save: 'CON', dmg: '2d8', half: true, type: 'thunder', note: 'pushed 10 ft on a failure', area: true, shape: 'emanation', size: 5, self: true },
     'moonbeam': { lvl: 2, kind: 'save', save: 'CON', dmg: '2d10', half: true, type: 'radiant', note: 'a shapechanger has disadvantage on the save' },
-    'call lightning': { lvl: 3, kind: 'save', save: 'DEX', dmg: '3d10', half: true, type: 'lightning', area: true },
-    'ice storm': { lvl: 4, kind: 'save', save: 'DEX', dmg: '2d10+4d6', half: true, type: 'cold', area: true },
+    'call lightning': { lvl: 3, kind: 'save', save: 'DEX', dmg: '3d10', half: true, type: 'lightning', area: true, shape: 'sphere', size: 5 },
+    'ice storm': { lvl: 4, kind: 'save', save: 'DEX', dmg: '2d10+4d6', half: true, type: 'cold', area: true, shape: 'sphere', size: 20 },
     'eldritch blast': { lvl: 0, kind: 'attack', dmg: '1d10', beams: [1, 2, 3, 4], type: 'force' },
     'hex': { lvl: 1, kind: 'buff', note: '+1d6 necrotic on its hits against her (add damage "+1d6" to its attacks)' },
     'blight': { lvl: 4, kind: 'save', save: 'CON', dmg: '8d8', half: true, type: 'necrotic' },
@@ -2814,6 +2885,17 @@ function casterKit(type, cr) {
 }
 const kitText = (k) => `${k.type} caster: spell attack ${sgn(k.atk)}, save DC ${k.dc}; slots ${Object.entries(k.slots).map(([l, n]) => `L${l}×${n}`).join(' ') || 'none'}; spells: ${k.spells.map((n) => `${n}${SPELL_KITS[n].lvl ? ` (L${SPELL_KITS[n].lvl})` : ' (cantrip)'}`).join(', ')}`;
 
+/** Who stands in an area on the map: names. shape/size from the spell or the call; at = a person, square or feature; from = the caster. */
+function inArea({ shape, size, at: where, from, self }) {
+    const m = bm(); if (!m) return null;
+    const src = from ? m.pos[from] : null;
+    const pt = self ? src : BM.resolveSpot(m, where || '');
+    if (!pt) throw new Error(`No place "${where}" on the map for the area.`);
+    const cells = BM.areaSquares(m, { shape: shape || 'sphere', size: Number(size) || 20, at: pt, from: src || pt });
+    const hit = new Set(cells.map((c) => `${c[0]},${c[1]}`));
+    return Object.keys(m.pos).filter((n) => m.pos[n] && hit.has(`${m.pos[n][0]},${m.pos[n][1]}`) && (n !== from || !self) && !(S.combat.foes.find((f) => f.name === n)?.fled));
+}
+
 /** A caster foe casts. Against her, it waits for her answer (Counterspell, or her save). */
 function castFrom(a) {
     const atk = combatant(a.name);
@@ -2835,7 +2917,9 @@ function castFrom(a) {
     }
     f.acted = true;
     const dmgOf = () => (Array.isArray(sp.dmg) ? sp.dmg[k.tier] : sp.dmg);
-    const targets = (Array.isArray(a.targets) && a.targets.length ? a.targets : [a.target || S.pc.name]).map(combatant);
+    let names = Array.isArray(a.targets) && a.targets.length ? a.targets : [a.target || S.pc.name];
+    if (sp.area && bm() && (a.at || sp.self)) names = inArea({ shape: sp.shape, size: sp.size, at: a.at, from: f.name, self: sp.self }) || names;
+    const targets = names.map(combatant);
     const out = [`${f.name} casts ${name}${lvl ? ` (level ${lvl} slot)` : ''}${sp.note ? ` — ${sp.note}` : ''}.`];
     if (sp.kind === 'buff') { addCond(f, name); return out.join('\n'); }
     if (sp.kind === 'heal') {
@@ -2904,7 +2988,9 @@ function areaEffect(a) {
     const out = [`${a.source || 'Area effect'}${a.what ? ` (${a.what})` : ''}: ${save} save DC ${dc}${dmgRoll ? `, ${dmgRoll.total} ${a.type || ''} (${dmgRoll.text})${half ? ', half on a save' : ''}` : ''}${a.condition ? `, ${a.condition} on a failure` : ''}`];
     if (a.use) { const k = findRes(a.use); if (!k) throw new Error(`No use "${a.use}".`); if (S.res[k].cur <= 0) throw new Error(`${S.res[k].label} has none left.`); S.res[k].cur -= 1; out.push(`  (${S.res[k].label} spent: ${S.res[k].cur}/${S.res[k].max} left)`); }
     let waiting = 0;
-    for (const name of Array.isArray(a.targets) ? a.targets : []) {
+    let names = Array.isArray(a.targets) ? a.targets : [];
+    if (bm() && a.at && a.shape) { const src = (() => { try { return combatant(a.source).label; } catch { return null; } })(); names = inArea({ shape: a.shape, size: a.size, at: a.at, from: src, self: a.shape === 'emanation' && !a.at }) || names; out.push(`  In the ${a.shape} (${a.size || 20} ft): ${names.join(', ') || 'nobody'}`); }
+    for (const name of names) {
         const t = combatant(name);
         if (t.kind === 'pc') {
             S.combat.incoming = S.combat.incoming || [];
@@ -2951,10 +3037,16 @@ function resolveAttacks(t, req, opts, base) {
     const at = t.attack;
     const melee = !MELEE_RANGED.test(`${at.name} ${at.note || ''}`) && !at.ranged;
     const results = []; const notes = [];
+    const turn = bm() ? turnOf(S.pc.name) : null;
+    if (turn && !opts.opportunity && S.rs.maxAttacks) {
+        const allowed = S.rs.maxAttacks - (turn.dash || turn.disengage ? (S.rs.bonusAttack ? 1 : 0) : 0);
+        if (turn.attacks + count > allowed) throw new Error(`That would be ${turn.attacks + count} attacks this turn; she has ${allowed}${turn.dash || turn.disengage ? ' (her bonus action went on Dash or Disengage)' : ''}.`);
+    }
     for (let i = 0; i < count; i++) {
         const f = findFoe(targets[i] || targets[targets.length - 1] || '', { living: true });
-        const A = [...base.A.filter((x) => !(i > 0 && /lucky/i.test(x)))]; const D = [...base.D];
-        if (c.hidden && !c.pcAttacked && f.surprised) A.push('unseen: striking from hiding');
+        if (bm() && melee && !opts.opportunity && !canStrike(S.pc.name, f.name)) throw new Error(`${f.name} is ${distFt(S.pc.name, f.name)} ft away: she has to move next to it first (🗺️ map or the Move box). Within her reach: ${livingFoes().filter((x) => canStrike(S.pc.name, x.name)).map((x) => x.name).join(', ') || 'nobody'}.`);
+        const A = [...base.A.filter((x) => !(i > 0 && /lucky/i.test(x)) && !(/unseen|hiding|hidden/i.test(x) && !(c.hidden && !c.pcAttacked && f.surprised)))]; const D = [...base.D];
+        if (c.hidden && !c.pcAttacked && f.surprised && !A.some((x) => /unseen|hiding|hidden/i.test(x))) A.push('unseen: striking from hiding');
         if (hasCond(f, 'unconscious') || hasCond(f, 'asleep') || hasCond(f, 'paralyzed')) A.push(`${f.name} is ${foeCond(f).match(/unconscious|asleep|paralyzed/)[0]}`);
         if (hasCond(f, 'prone')) (melee ? A : D).push(`${f.name} prone`);
         if (hasCond(f, 'restrained') || hasCond(f, 'stunned') || hasCond(f, 'blinded')) A.push(`${f.name} ${foeCond(f).match(/restrained|stunned|blinded/)[0]}`);
@@ -2991,6 +3083,8 @@ function resolveAttacks(t, req, opts, base) {
     }
     c.hidden = false;
     c.pcActed = c.round;
+    if (turn && !opts.opportunity) turn.attacks += count;
+    if (opts.opportunity) c.reaction = c.round;
     notes.push(...moraleCheck());
     return { results, notes };
 }
@@ -3073,9 +3167,198 @@ function combatNowText() {
     if (c.vex) L.push(`  Vex: her next attack against ${c.vex} has advantage.`);
     if (c.incoming?.length) L.push(`  WAITING FOR ${S.pc.name.toUpperCase()}'S ANSWER (the player taps 🎲): ${c.incoming.map((x) => x.text).join(' | ')}. Do not apply or narrate the result yet.`);
     L.push(`  ${S.pc.name}: AC ${S.rs?.ac || '?'} | HP ${S.pc.hp}/${S.pc.hpMax}${reactionUsed() ? ' | reaction used this round' : ''}`);
+    L.push(...mapNowLines());
     if (!S.rs?.ac) L.push(`  WARNING: ${S.pc.name}'s AC is not on her roll sheet, so foes roll against AC 10. Tell the player in one line to reload it: 🎲 → ✏️ Roll sheet → 📦 Load from preset (or type her AC there).`);
-    L.push('COMBAT RULES (these replace the step-by-step combat in HOUSE RULES & COMBAT: no dm_roll attacks and no hand-kept HP in a fight; the engine runs the numbers, you decide what everyone tries and tell it): her attacks: dm_check attack with count and target (the player can change targets); the engine rolls, compares AC, adds Sneak Attack, Vex and crits, and applies the damage. Foes and companions: dm_combat attack (name, target, count), cast (a caster foe: spell, targets), area (a save effect on several). The results above and in tool answers are final: narrate them, never recompute or re-apply them, never change HP with dm_combat foe for something the engine already applied. A hit or spell on her waits for her answer: end your reply there. Round over: dm_combat round. Fight over: dm_combat end.');
+    L.push('COMBAT RULES (these replace the step-by-step combat in HOUSE RULES & COMBAT: no dm_roll attacks and no hand-kept HP in a fight; the engine runs the numbers, you decide what everyone tries and tell it): her turn: the player moves her on the map and picks targets she can reach; ask for her attacks with dm_check attack (count, and a target if she named one); the engine rolls, compares AC and applies damage. Do not work out advantage, Sneak Attack, Vex, hiding or Lucky: the engine knows them; give adv only for what it cannot see (a foe distracted, pinned). Foes and companions: dm_combat move (name, to), attack (name, target, count; a melee attacker closes in by itself if it can), cast (spell, at or targets), area (at + shape + size, or targets). Decide what each foe intends in a few words and call the tool; the engine measures, moves and rolls. The results above and in tool answers are final: narrate them, never recompute or re-apply them, never change HP with dm_combat foe for something the engine already applied. A hit or spell on her waits for her answer: end your reply there. Round over: dm_combat round. Fight over: dm_combat end.');
     return L;
+}
+
+// ---------------------------------------------------------------- battle map in the engine (0.20)
+// The map lives in S.combat.map. The DM gives the layout once in words; the engine places, measures and moves.
+// Reach: melee needs the eight squares around. Movement: speed in feet, difficult ground costs double.
+
+const bm = () => S.combat?.map || null;
+const sideOf = (name) => (S.combat?.foes || []).some((f) => f.name === name) ? 'foe' : 'friend';
+const hostileTo = (mover) => (other) => sideOf(other) !== sideOf(mover);
+function speedOf(name) {
+    if (norm(name) === norm(S.pc.name)) return Number(S.rs?.speed) || 30;
+    const f = (S.combat?.foes || []).find((x) => x.name === name);
+    const b = f ? f.build : S.people[findPerson(name) || '']?.build;
+    const fromNote = String(b?.note || f?.stats || '').match(/\b(?:fly|speed)\s*(\d{2,3})/i);
+    return Number(b?.speed) || (fromNote ? Number(fromNote[1]) : 30);
+}
+const turnOf = (name) => { const c = S.combat; c.turns = c.turns || {}; const t = c.turns[name]; if (!t || t.round !== c.round) c.turns[name] = { round: c.round, moved: 0, dash: false, disengage: false, attacks: 0 }; return c.turns[name]; };
+const at = (name) => bm()?.pos[name] || null;
+const sq = (name) => { const c = at(name); return c ? BM.cellName(c[0], c[1]) : '?'; };
+function distFt(a, b) { const A = at(a); const B = at(b); return A && B ? BM.feet(A, B) : null; }
+const canStrike = (a, b) => { const d = distFt(a, b); return d === null || d <= 5; };
+const standing = (name) => { const f = (S.combat?.foes || []).find((x) => x.name === name); if (f) return !foeOut(f) && !hasCond(f, 'unconscious') && !hasCond(f, 'asleep') && !hasCond(f, 'paralyzed'); if (norm(name) === norm(S.pc.name)) return S.pc.hp > 0; const p = S.people[findPerson(name) || '']; return p ? (p.hp ?? 1) > 0 : false; };
+
+/** Build the battle map at the start of a fight from the DM's words. */
+function setupMap(spec, foes) {
+    const sp = spec && typeof spec === 'object' ? spec : {};
+    const m = BM.blankMap(sp.size, sp.ground || (S.scene.mode === 'Wilderness' ? 'forest' : ''), (S.meta.seq || 1) + foes.length);
+    for (const f of Array.isArray(sp.features) ? sp.features : []) if (f && (f.name || f.kind)) BM.addFeature(m, f);
+    const placeSpec = sp.place && typeof sp.place === 'object' ? sp.place : {};
+    const pick = (name) => placeSpec[name] ?? placeSpec[Object.keys(placeSpec).find((k) => norm(k) === norm(name)) ?? ''] ?? null;
+    // foes first, around their spots (or the middle)
+    for (const f of foes) BM.place(m, f.name, pick(f.name) || f.at || 'center');
+    // the PC: where the DM says, or 30 ft south of the first foe
+    const pcName = S.pc.name;
+    BM.place(m, pcName, pick(pcName) || `30 ft south of ${foes[0]?.name || 'center'}`);
+    for (const [n, p] of Object.entries(S.people)) if (p.companion && p.present) BM.place(m, n, pick(n) || pcName);
+    return m;
+}
+
+/** Move someone toward a spot or a person, within their speed. Returns { text, walked, spent, oas: [hostiles who get a swing] }. */
+function moveOne(name, to, { dash = false, disengage = false, free = false } = {}) {
+    const m = bm(); if (!m) throw new Error('There is no battle map in this fight.');
+    if (!m.pos[name]) throw new Error(`${name} is not on the map.`);
+    const t = turnOf(name);
+    const speed = speedOf(name) * (dash || t.dash ? 2 : 1);
+    if (dash) t.dash = true; if (disengage) t.disengage = true;
+    const left = free ? 999 : speed - t.moved;
+    if (left <= 0) return { text: `${name} has no movement left this round (${t.moved}/${speed} ft).`, walked: [m.pos[name]], spent: 0, oas: [] };
+    // where to: a person (stop next to them), a cell, a feature or a direction phrase
+    let goal = null; let label = String(to);
+    const away = String(to || '').match(/^away from (.+)$/i);
+    const pers = !away && (Object.keys(m.pos).find((n) => norm(n) === norm(to)) || (() => { try { return combatant(to).label; } catch { return null; } })());
+    if (away) {
+        const from = BM.resolveSpot(m, away[1]); if (!from) throw new Error(`No "${away[1]}" on the map.`);
+        const here = m.pos[name]; const v = [Math.sign(here[0] - from[0]) || 1, Math.sign(here[1] - from[1]) || 0];
+        const n = Math.round(left / BM.FT);
+        goal = BM.nearestFree(m, [Math.max(0, Math.min(m.w - 1, here[0] + v[0] * n)), Math.max(0, Math.min(m.h - 1, here[1] + v[1] * n))]);
+        label = `away from ${away[1]}`;
+    } else if (pers && m.pos[pers] && pers !== name) {
+        if (BM.cheb(m.pos[name], m.pos[pers]) === 1) return { text: `${name} is already next to ${pers}.`, walked: [m.pos[name]], spent: 0, oas: [] };
+        goal = { adjacentTo: m.pos[pers] }; label = `toward ${pers}`;
+    } else {
+        const c = BM.resolveSpot(m, to); if (!c) throw new Error(`No place "${to}" on the map. Use a square (F7), a feature, a person, "away from X", or "north of X".`);
+        goal = BM.occupant(m, c[0], c[1]) && BM.occupant(m, c[0], c[1]) !== name ? { adjacentTo: c } : c;
+    }
+    const path = BM.findPath(m, name, goal, hostileTo(name));
+    if (!path) return { text: `${name} can't find a way ${label}.`, walked: [m.pos[name]], spent: 0, oas: [] };
+    const { walked, spent } = BM.walk(m, name, path.path, left);
+    const hostiles = Object.keys(m.pos).filter((n) => hostileTo(name)(n) && standing(n));
+    const leaving = disengage || t.disengage || free ? [] : BM.reachLeft(m, walked, hostiles);
+    const end = walked[walked.length - 1];
+    m.pos[name] = end;
+    t.moved += spent;
+    const short = path.cost > spent ? ` (${path.cost - spent} ft short of the goal)` : '';
+    const hazard = walked.slice(1).some((c) => BM.terrainAt(m, c[0], c[1]) === 'fire') ? ' It goes through fire: 1d10 fire (dm_combat foe or dm_status).' : '';
+    return { text: `${name} moves ${spent} ft ${label} to ${BM.cellName(end[0], end[1])}${short}${dash || t.dash ? ' (Dash)' : ''}${t.disengage ? ' (Disengage)' : ''}.${hazard}`, walked, spent, oas: leaving };
+}
+
+/** Opportunity attacks for a move: foes swing at the PC or a companion; the PC is offered a swing at a foe. */
+function opportunities(mover, oas) {
+    const out = [];
+    const c = S.combat;
+    for (const h of oas) {
+        if (sideOf(h) === 'foe') {
+            const f = c.foes.find((x) => x.name === h);
+            if (!f || f.reactionRound === c.round || (f.surprised && c.round === 1)) continue;
+            f.reactionRound = c.round;
+            try { out.push(`OPPORTUNITY ATTACK: ${attackFrom({ name: h, target: mover, count: 1, reach: 'melee', weapon: 'opportunity attack', opportunity: true })}`); } catch (e) { out.push(`(${h} can't take its opportunity attack: ${e.message})`); }
+        } else if (norm(h) === norm(S.pc.name)) {
+            if (reactionUsed()) continue;
+            c.offers = (c.offers || []).filter((o) => o.foe !== mover);
+            c.offers.push({ id: `op${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, foe: mover, round: c.round });
+            out.push(`${mover} leaves ${S.pc.name}'s reach: she may take an OPPORTUNITY ATTACK (the player answers with 🎲). Not resolved yet.`);
+        }
+    }
+    return out;
+}
+
+/** The PC moves (from the 🎲 window or the map). */
+function movePC(to, opts = {}) {
+    const pc = S.pc.name;
+    const r = moveOne(pc, to, opts);
+    const lines = [r.text, ...opportunities(pc, r.oas)];
+    const txt = lines.join('\n');
+    S.rolls.push({ key: `mv:${Date.now()}`, kind: 'note', label: 'Her move', text: txt.replace(/\n/g, ' | '), results: [], fresh: true, asked: true, A: [], D: [] });
+    if (S.rolls.length > 16) S.rolls.splice(0, S.rolls.length - 16);
+    ledger(`Move: ${txt.replace(/\n/g, ' | ')}`);
+    return txt;
+}
+
+/** Who stands where, for the DM: one compact block. */
+function mapNowLines() {
+    const m = bm(); if (!m) return [];
+    const pc = S.pc.name; const t = turnOf(pc);
+    const near = []; const far = [];
+    for (const n of Object.keys(m.pos)) {
+        if (n === pc) continue;
+        const f = S.combat.foes.find((x) => x.name === n);
+        if (f && f.fled) continue;
+        const d = distFt(pc, n);
+        const tag = `${n} ${sq(n)}${f ? ` (${foeState(f)})` : ''}`;
+        (d <= 5 ? near : far).push(d <= 5 ? tag : `${tag} ${d} ft`);
+    }
+    const feats = m.features.map((f) => `${f.name} ${BM.cellName(f.x, f.y)}${f.w > 1 || f.h > 1 ? `-${BM.cellName(f.x + f.w - 1, f.y + f.h - 1)}` : ''} (${BM.TERRAIN[f.kind]?.label || f.kind})`);
+    const L = [`MAP (5-ft squares, columns A… west→east, rows 1… north→south): ${pc} at ${sq(pc)}, moved ${t.moved}/${speedOf(pc) * (t.dash ? 2 : 1)} ft this round. Next to her: ${near.join(', ') || 'nobody'}. Others: ${far.join(', ') || 'none'}.`];
+    if (feats.length) L.push(`  Terrain: ${feats.join('; ')}.`);
+    if (S.combat.offers?.length) L.push(`  Waiting on her: opportunity attack${S.combat.offers.length > 1 ? 's' : ''} at ${S.combat.offers.map((o) => o.foe).join(', ')}.`);
+    return L;
+}
+
+/** Tokens for drawing: her, companions, foes coloured by how hurt they look. */
+function mapTokens() {
+    const out = {};
+    const col = { unhurt: '#a02525', scratched: '#a63a25', hurt: '#b5541c', bloodied: '#b87a14', 'badly hurt': '#8a8a1a', unconscious: '#555', down: '#333', gone: '#222' };
+    for (const f of S.combat?.foes || []) out[f.name] = { color: col[foeState(f)] || '#a02525', label: (f.name.match(/\d+$/)?.[0] ? f.name[0] + f.name.match(/\d+$/)[0] : f.name.slice(0, 2)), dim: foeOut(f) };
+    out[S.pc.name] = { color: '#2f6fc4', label: S.pc.name.slice(0, 1), ring: '#9fd0ff' };
+    for (const [n, p] of Object.entries(S.people)) if (p.companion) out[n] = { color: '#3a9a6a', label: n.slice(0, 1) };
+    return out;
+}
+
+/** The map window: tap Askyl (or nothing) then a square to move her. Before anyone acts, "Set up" lets you drag any token. */
+async function showBattleMap() {
+    if (!S?.combat?.map) return toast('No fight with a map right now.', 'warning');
+    const c = ctx(); const id = `dme_bm_${Date.now()}`;
+    let msgs = [];
+    const draw = (root, sel) => {
+        const m = bm(); const pc = S.pc.name; const t = turnOf(pc);
+        const setup = root.querySelector('[data-o="setup"]')?.checked;
+        const dash = root.querySelector('[data-o="dash"]')?.checked;
+        const left = speedOf(pc) * (dash || t.dash ? 2 : 1) - t.moved;
+        const hl = sel === pc && !setup ? BM.reachable(m, pc, Math.max(0, left), hostileTo(pc)) : [];
+        root.querySelector('[data-map]').innerHTML = BM.renderSVG(m, mapTokens(), { highlight: hl, selected: sel });
+        root.querySelector('[data-info]').innerHTML = esc(`${pc} at ${sq(pc)} · ${Math.max(0, left)} ft of movement left${msgs.length ? ` · ${msgs.at(-1)}` : ''}`);
+    };
+    const firstRound = S.combat.round === 1 && !S.combat.pcAttacked && !S.combat.foes.some((f) => f.acted);
+    let h = `<h3>🗺️ Battle map</h3><div id="${id}"><div class="dme-row">`;
+    h += '<label class="dme-field dme-check"><input type="checkbox" data-o="dash"><span>Dash (bonus action: one attack fewer)</span></label>';
+    h += '<label class="dme-field dme-check"><input type="checkbox" data-o="disengage"><span>Disengage (bonus action: no opportunity attacks; one attack fewer)</span></label>';
+    if (firstRound) h += '<label class="dme-field dme-check"><input type="checkbox" data-o="setup"><span>Set up: drag anyone to fix the layout (before anyone acts)</span></label>';
+    h += '</div><div class="dme-muted" data-info></div><div data-map style="overflow:auto;max-height:70vh"></div><p class="dme-muted">Tap a square to move Askyl there (blue = within your movement). Tap a token to see who it is.</p></div>';
+    let moved = false;
+    await c.callGenericPopup(`<div class="dme-wrap dme-form">${h}</div>`, c.POPUP_TYPE.TEXT, '', {
+        wide: true, large: true, allowVerticalScrolling: true, okButton: 'Close',
+        onOpen: (pp) => {
+            const root = pp.dlg.querySelector(`#${id}`);
+            let sel = S.pc.name;
+            draw(root, sel);
+            root.addEventListener('change', () => draw(root, sel));
+            root.addEventListener('click', (e) => {
+                const tok = e.target.closest('[data-token]'); const cell = e.target.closest('[data-cell]');
+                const setup = root.querySelector('[data-o="setup"]')?.checked;
+                if (tok) {
+                    const n = tok.getAttribute('data-token');
+                    if (setup || n === S.pc.name) { sel = n; draw(root, sel); return; }
+                    const f = S.combat.foes.find((x) => x.name === n);
+                    msgs.push(`${n}: ${f ? foeState(f) : 'ally'}, ${distFt(S.pc.name, n)} ft from you`); draw(root, sel); return;
+                }
+                if (!cell) return;
+                const [x, y] = cell.getAttribute('data-cell').split(',').map(Number);
+                try {
+                    if (setup) { const m = bm(); if (BM.occupant(m, x, y)) throw new Error('Someone is there.'); m.pos[sel] = [x, y]; msgs.push(`${sel} placed at ${BM.cellName(x, y)}`); ledger(`Map: ${sel} placed at ${BM.cellName(x, y)} (set-up)`); moved = true; }
+                    else { const txt = movePC(BM.cellName(x, y), { dash: root.querySelector('[data-o="dash"]')?.checked, disengage: root.querySelector('[data-o="disengage"]')?.checked }); msgs.push(txt.split('\n')[0]); moved = true; if (/OPPORTUNITY/.test(txt)) toast(txt.split('\n').slice(1).join(' '), 'warning'); }
+                } catch (err) { toast(err.message, 'warning'); }
+                draw(root, sel);
+            });
+        },
+    });
+    if (moved) { await postNote(`🗺️ ${esc(msgs.filter((x) => /moves|placed/.test(x)).join(' · '))}`); }
 }
 
 // ---------------------------------------------------------------- attraction (0.18)
@@ -4125,7 +4408,7 @@ async function openHub() {
     const c = ctx();
     const buttons = [
         ['🎲 Roll', showRolls], ['📜 Sheet', showSheet], ['✨ Spells, maneuvers & uses', showSpells], ['👥 People', showPeople], ['🌍 World', showWorld],
-        ['🛏️ Rest', doRest], ['🌅 New day', doNewDay], ['⏩ Move on', () => pacePopup({ manual: true })], ['🔁 Sync', doSync], ['📖 Chronicle', showChronicle], ['✂️ Trim chat', trimChat], ['🔒 Truths', showTruths], ['🖼️ Backgrounds', editBackgrounds], ['⚙️ Setup', showSetup],
+        ['🛏️ Rest', doRest], ['🌅 New day', doNewDay], ['⏩ Move on', () => pacePopup({ manual: true })], ['🔁 Sync', doSync], ['📖 Chronicle', showChronicle], ['✂️ Trim chat', trimChat], ['🔒 Truths', showTruths], ['🖼️ Backgrounds', editBackgrounds], ['🗺️ Battle map', showBattleMap], ['⚙️ Setup', showSetup],
         ['🔄 Reload chat', reloadChat],
     ];
     const id = `dme_hub_${Date.now()}`;
@@ -4196,6 +4479,7 @@ function registerCommands() {
     cmd('dm-sheet', showSheet, 'Show the character sheet.');
     cmd('dm-spells', showSpells, 'Show spells and uses.');
     cmd('dm-people', showPeople, 'Show people met.');
+    cmd('dm-battle', showBattleMap, 'Open the battle map of the current fight.');
     cmd('dm-world', showWorld, 'Show the world.');
     cmd('dm-rest', doRest, 'Take a short or long rest.');
     cmd('dm-newday', doNewDay, 'Begin a new day: the engine rolls the world.');
@@ -4552,7 +4836,7 @@ function onGenerationEnded() {
 }
 
 // exposed for testing and power users
-globalThis.DMEngine = { rollOpening, pickBg, normBg, applyBackground, editBackgrounds, get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle, worldMovesOn, mapFind, mapPath, mapPos, mapNowText, pacePopup, maybePacePopup, paceTurns, paceSig, paceNowText, effDanger, rollAttraction, attLine, attEvent, attBondCheck, ATT, findFoe, combatant, applyHarm, attackFrom, castFrom, areaEffect, resolveAttacks, answerIncoming, settleIncoming, combatNowText, casterKit, moraleCheck, SPELL_KITS, onGenerationStarted };
+globalThis.DMEngine = { rollOpening, pickBg, normBg, applyBackground, editBackgrounds, get state() { return S; }, set state(v) { S = v; }, setRng(f) { rng = f; }, performRoll, rollText, rollTarget, rollDice, npcRoll, buildEncounter, crRow, buildFromCr, mergeBuild, dicePool, showRolls, editRollSheet, loadRollsFromPreset, onMessageReceived, onToolCallsPerformed, proseAsks, hydrate, TOOLS, buildWorldText, buildNowText, advanceDay, extractJson, rollSeed, findSpell, spellLine, loadLibrary, blankState, refreshWorld, chronBatches, chronLine, parseVolume, buildStoryText, writeChronicle, trimChat, showChronicle, worldMovesOn, mapFind, mapPath, mapPos, mapNowText, pacePopup, maybePacePopup, paceTurns, paceSig, paceNowText, effDanger, rollAttraction, attLine, attEvent, attBondCheck, ATT, findFoe, combatant, applyHarm, attackFrom, castFrom, areaEffect, resolveAttacks, answerIncoming, settleIncoming, combatNowText, casterKit, moraleCheck, SPELL_KITS, onGenerationStarted, showBattleMap, movePC, moveOne, mapNowLines, setupMap, BM };
 
 jQuery(async () => {
     const c = ctx();
