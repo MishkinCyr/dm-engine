@@ -21,7 +21,8 @@
    "marsh": 0.5,
    "mountain": 0.5
   },
-  "status": "FIRST PASS. Names, kinds, neighbours and lore are from the Forgotten Realms wiki (a few from memory). The wiki gives no distances: positions are estimates, so every distance is approximate until checked against a real map (conf a = anchor, b = roughly right, c = a guess)."
+  "status": "v2. Positions from the AideDD Sword Coast atlas (its own scale, miles = pixels / 2.386); conf a = from the atlas, b = kept in place around an atlas town, c = a guess. Distances by road = straight line x winding factor.",
+  "source": "https://www.aidedd.org/atlas/sword-coast"
  },
  "nodes": {
   "waterdeep": {
@@ -31,271 +32,271 @@
    "x": 0,
    "y": 0,
    "danger": 1,
-   "lore": "City of Splendors, the largest city of the coast, ruled by masked Lords. Undermountain and Skullport lie beneath it.",
+   "lore": "City of Splendors, the largest city of the coast, ruled by masked Lords under Open Lord Laeral Silverhand; heart of the Lords' Alliance. Undermountain and Skullport lie beneath it.",
    "conf": "a",
-   "src": "w"
+   "src": "aidedd"
   },
   "rassalantar": {
    "n": "Rassalantar",
    "kind": "village",
    "region": "Dessarin Valley",
-   "x": 35,
-   "y": 25,
+   "x": -5,
+   "y": 36,
    "danger": 1,
    "lore": "Garrison village for Waterdhavian soldiers.",
-   "conf": "c",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "amphail": {
    "n": "Amphail",
    "kind": "village",
    "region": "Dessarin Valley",
-   "x": 80,
-   "y": 45,
+   "x": 5,
+   "y": 64,
    "danger": 1,
-   "lore": "Farming village under Waterdeep's protection.",
-   "conf": "c",
-   "src": "w"
+   "lore": "Farming village under Waterdeep's protection. Ruler: Lord Dauner Ilzimmer; member of the Lords' Alliance.",
+   "conf": "a",
+   "src": "aidedd"
   },
   "carnath": {
    "n": "Carnath Roadhouse",
    "kind": "inn",
    "region": "High Road",
-   "x": -12,
-   "y": 125,
+   "x": -70,
+   "y": 140,
    "danger": 1,
    "lore": "Roadhouse on the High Road, between Waterdeep and Neverwinter.",
-   "conf": "c",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "port_llast": {
    "n": "Port Llast",
    "kind": "village",
    "region": "Sword Coast North",
-   "x": -50,
-   "y": 235,
+   "x": -170,
+   "y": 333,
    "danger": 1,
    "lore": "Coastal town allied to Neverwinter.",
-   "conf": "c",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "neverwinter": {
    "n": "Neverwinter",
    "kind": "city",
    "region": "Sword Coast North",
-   "x": -20,
-   "y": 260,
+   "x": -150,
+   "y": 300,
    "danger": 2,
-   "lore": "The Jewel of the North, rebuilt after Mount Hotenow's eruption.",
+   "lore": "The Jewel of the North, rebuilt after Mount Hotenow's eruption. Ruler: Lord Protector Dagult Neverember; member of the Lords' Alliance.",
    "conf": "a",
-   "src": "w"
+   "src": "aidedd"
   },
   "helms_hold": {
    "n": "Helm's Hold",
    "kind": "fort",
    "region": "Sword Coast North",
-   "x": -35,
-   "y": 305,
+   "x": -120,
+   "y": 284,
    "danger": 2,
    "lore": "Stronghold of the Order of the Gilded Eye.",
-   "conf": "c",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "gauntlgrym": {
    "n": "Gauntlgrym",
    "kind": "dwarfhold",
    "region": "Sword Coast North",
-   "x": 90,
-   "y": 335,
+   "x": -117,
+   "y": 365,
    "danger": 3,
-   "lore": "Ancient dwarven capital, reclaimed by Bruenor Battlehammer.",
-   "conf": "c",
-   "src": "w"
+   "lore": "Ancient dwarven capital, reclaimed by Bruenor Battlehammer, its king.",
+   "conf": "a",
+   "src": "aidedd"
   },
   "mount_hotenow": {
    "n": "Mount Hotenow",
    "kind": "mountain",
    "region": "Sword Coast North",
-   "x": 55,
-   "y": 345,
+   "x": -127,
+   "y": 359,
    "danger": 4,
    "lore": "Volcano whose eruption destroyed Thundertree and wrecked Neverwinter.",
-   "conf": "c",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "thundertree": {
    "n": "Thundertree",
    "kind": "ruin",
    "region": "Neverwinter Wood",
-   "x": 95,
-   "y": 285,
+   "x": -113,
+   "y": 298,
    "danger": 4,
    "lore": "Village destroyed by Mount Hotenow's eruption; ruins now.",
-   "conf": "b",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "cragmaw_hideout": {
    "n": "Cragmaw Hideout",
    "kind": "ruin",
    "region": "Triboar Trail",
-   "x": 70,
-   "y": 262,
+   "x": -109,
+   "y": 236,
    "danger": 4,
    "lore": "Goblin hideout in a cave beside the trail.",
-   "conf": "c",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "phandalin": {
    "n": "Phandalin",
    "kind": "village",
    "region": "Sword Mountains",
-   "x": 110,
-   "y": 250,
+   "x": -75,
+   "y": 212,
    "danger": 3,
    "lore": "Frontier town at the edge of the Sword Mountains, rebuilt from old Phandalin.",
    "conf": "a",
-   "src": "w"
+   "src": "aidedd"
   },
   "wyvern_tor": {
    "n": "Wyvern Tor",
    "kind": "landmark",
    "region": "Triboar Trail",
-   "x": 150,
-   "y": 238,
+   "x": 0,
+   "y": 246,
    "danger": 3,
    "lore": "A tor that overlooks the Triboar Trail.",
-   "conf": "c",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "old_owl_well": {
    "n": "Old Owl Well",
    "kind": "ruin",
    "region": "Triboar Trail",
-   "x": 180,
-   "y": 228,
+   "x": -2,
+   "y": 266,
    "danger": 4,
    "lore": "Contested watering hole beside ruins of a wizard's tower.",
-   "conf": "c",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "conyberry": {
    "n": "Conyberry",
    "kind": "village",
    "region": "Triboar Trail",
-   "x": 195,
-   "y": 215,
+   "x": -19,
+   "y": 291,
    "danger": 3,
    "lore": "Farming village. The Shrine of Savras lies just south.",
-   "conf": "c",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "shrine_savras": {
    "n": "Shrine of Savras",
    "kind": "shrine",
    "region": "Triboar Trail",
-   "x": 190,
-   "y": 195,
+   "x": -18,
+   "y": 276,
    "danger": 3,
    "lore": "Small shrine just south of Conyberry.",
-   "conf": "c",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "triboar": {
    "n": "Triboar",
    "kind": "town",
    "region": "Triboar Trail",
-   "x": 215,
-   "y": 200,
+   "x": 41,
+   "y": 270,
    "danger": 2,
    "lore": "Crossroads town where the Long Road meets the Triboar Trail and Evermoor Way.",
    "conf": "a",
-   "src": "w"
+   "src": "aidedd"
   },
   "red_larch": {
    "n": "Red Larch",
    "kind": "village",
    "region": "Dessarin Valley",
-   "x": 165,
-   "y": 95,
+   "x": 25,
+   "y": 142,
    "danger": 2,
    "lore": "Village where the Long Road, Cairn Road and Kheldell Path meet.",
-   "conf": "b",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "kheldell": {
    "n": "Kheldell",
    "kind": "village",
    "region": "Dessarin Valley",
-   "x": 120,
-   "y": 100,
+   "x": -21,
+   "y": 123,
    "danger": 2,
    "lore": "Logging village near the Dusk Circle druids.",
-   "conf": "c",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "westbridge": {
    "n": "Westbridge",
    "kind": "town",
    "region": "Dessarin Valley",
-   "x": 205,
-   "y": 150,
+   "x": 36,
+   "y": 207,
    "danger": 2,
    "lore": "Town west of Stone Bridge on the Long Road.",
-   "conf": "c",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "yartar": {
    "n": "Yartar",
    "kind": "town",
    "region": "Dessarin Valley",
-   "x": 285,
-   "y": 215,
+   "x": 97,
+   "y": 266,
    "danger": 2,
-   "lore": "Rival of Triboar in the Dessarin Valley, on the Evermoor Way.",
-   "conf": "b",
-   "src": "w"
+   "lore": "Rival of Triboar in the Dessarin Valley, on the Evermoor Way. Ruler: Waterbaron Nestra Ruthiol; member of the Lords' Alliance.",
+   "conf": "a",
+   "src": "aidedd"
   },
   "longsaddle": {
    "n": "Longsaddle",
    "kind": "town",
    "region": "Long Road",
-   "x": 200,
-   "y": 330,
+   "x": 3,
+   "y": 355,
    "danger": 2,
-   "lore": "Home of the eccentric Harpell wizards; strange magic is normal here.",
-   "conf": "b",
-   "src": "w"
+   "lore": "Home of the eccentric Harpell wizards; strange magic is normal here. Ruler: Dowell Harpell; member of the Lords' Alliance.",
+   "conf": "a",
+   "src": "aidedd"
   },
   "tower_twilight": {
    "n": "Tower of Twilight",
    "kind": "tower",
    "region": "Long Road",
-   "x": 185,
-   "y": 345,
+   "x": -12,
+   "y": 370,
    "danger": 3,
    "lore": "Residence of the Harpell wizard Malchor.",
-   "conf": "c",
+   "conf": "b",
    "src": "w"
   },
   "daggerford": {
    "n": "Daggerford",
    "kind": "city",
    "region": "Delimbiyr Vale",
-   "x": 35,
-   "y": -95,
+   "x": 90,
+   "y": -61,
    "danger": 1,
-   "lore": "Walled duchy city on a hill above the lower Delimbiyr.",
-   "conf": "b",
-   "src": "w"
+   "lore": "Walled duchy town on a hill above the lower Delimbiyr. Ruler: Duchess Morwen Daggerford; member of the Lords' Alliance.",
+   "conf": "a",
+   "src": "aidedd"
   },
   "fort_locke": {
    "n": "Fort Locke",
    "kind": "fort",
    "region": "Mere of Dead Men",
-   "x": -15,
-   "y": 330,
+   "x": -101,
+   "y": 163,
    "danger": 3,
-   "lore": "Graycloak outpost at the south end of the Mere of Dead Men.",
+   "lore": "Graycloak outpost at the edge of the Mere of Dead Men (not on the atlas; placed by guess near Leilon).",
    "conf": "c",
    "src": "w"
   },
@@ -303,85 +304,85 @@
    "n": "Nightstone",
    "kind": "village",
    "region": "Sword Coast North",
-   "x": -25,
-   "y": 345,
+   "x": 37,
+   "y": -9,
    "danger": 3,
-   "lore": "Village beside Nandar Keep.",
-   "conf": "c",
-   "src": "w"
+   "lore": "Village beside Nandar Keep, east of Waterdeep near the Ardeep Forest.",
+   "conf": "a",
+   "src": "aidedd"
   },
   "highcliff": {
    "n": "Highcliff",
    "kind": "town",
    "region": "Mere of Dead Men",
-   "x": -35,
-   "y": 390,
+   "x": -123,
+   "y": 177,
    "danger": 3,
    "lore": "Port on the Mere of Dead Men; ruins of Highcliff Castle nearby.",
-   "conf": "c",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "luskan": {
    "n": "Luskan",
    "kind": "city",
    "region": "Sword Coast North",
-   "x": -10,
-   "y": 440,
+   "x": -183,
+   "y": 427,
    "danger": 3,
-   "lore": "City of Sails, ruled by the High Captains; the Host Tower of the Arcane Brotherhood stands over it.",
+   "lore": "City of Sails, ruled by the five High Captains (Beniago Kurth, Barri Baram, Dagmaer Suljack, Throa Taerl, Hartouchen Rethnor); the Host Tower of the Arcane Brotherhood stands over it.",
    "conf": "a",
-   "src": "w"
+   "src": "aidedd"
   },
   "tower_storms": {
    "n": "Tower of Storms",
    "kind": "tower",
    "region": "Sword Coast North",
-   "x": -70,
-   "y": 330,
+   "x": -133,
+   "y": 209,
    "danger": 4,
    "lore": "Offshore lighthouse and temple to Talos.",
-   "conf": "c",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "mirabar": {
    "n": "Mirabar",
    "kind": "city",
    "region": "the North",
-   "x": 230,
-   "y": 520,
+   "x": -49,
+   "y": 487,
    "danger": 2,
-   "lore": "Walled mining city of the Marchion; the metal trade of the North.",
+   "lore": "Walled mining city of humans and dwarves; the metal trade of the North. Ruler: Marchion Selin Ramur; member of the Lords' Alliance.",
    "conf": "a",
-   "src": "w"
+   "src": "aidedd"
   },
   "everlund": {
    "n": "Everlund",
    "kind": "city",
    "region": "Silver Marches",
-   "x": 370,
-   "y": 380,
+   "x": 297,
+   "y": 357,
    "danger": 2,
    "lore": "Trade city on the Evermoor Way; a member of Luruar.",
-   "conf": "b",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "silverymoon": {
    "n": "Silverymoon",
    "kind": "city",
    "region": "Silver Marches",
-   "x": 480,
-   "y": 470,
+   "x": 290,
+   "y": 391,
    "danger": 1,
-   "lore": "The Gem of the North, a city of learning and magic, open to all; ruled by Alustriel.",
+   "lore": "The Gem of the North, a city of learning and magic, open to all, where many races live together. Ruler: High Mage Taern Hornblade; member of the Lords' Alliance.",
    "conf": "a",
-   "src": "w"
+   "src": "aidedd"
   },
   "lurkwood_glade": {
    "n": "The nexus glade",
    "kind": "landmark",
    "region": "the Lurkwood",
-   "x": 400,
-   "y": 535,
+   "x": 79,
+   "y": 450,
    "danger": 2,
    "lore": "A hidden glade deep in the Lurkwood: a nexus of old moon-magic and a ring of stones. Askyl's home.",
    "conf": "c",
@@ -391,8 +392,8 @@
    "n": "Brokk's forge",
    "kind": "village",
    "region": "the Lurkwood",
-   "x": 370,
-   "y": 565,
+   "x": 89,
+   "y": 431,
    "danger": 2,
    "lore": "A Mithral Hall dwarf smith's forge and cabin at the Lurkwood's edge, on the road to Nesmé.",
    "conf": "c",
@@ -402,166 +403,276 @@
    "n": "Nesmé",
    "kind": "town",
    "region": "Silver Marches",
-   "x": 400,
-   "y": 610,
+   "x": 154,
+   "y": 399,
    "danger": 4,
-   "lore": "Frontier town on the edge of the Trollmoors.",
-   "conf": "c",
-   "src": "w"
+   "lore": "Frontier town on the River Surbrin, in ruins since 1485 DR: monsters from the Evermoors keep thwarting every attempt to rebuild it.",
+   "conf": "a",
+   "src": "aidedd"
   },
   "sundabar": {
    "n": "Sundabar",
    "kind": "city",
    "region": "Silver Marches",
-   "x": 600,
-   "y": 520,
+   "x": 404,
+   "y": 403,
    "danger": 2,
    "lore": "Iron-working city of the Silver Marches.",
-   "conf": "b",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "citadel_adbar": {
    "n": "Citadel Adbar",
    "kind": "dwarfhold",
    "region": "Silver Marches",
-   "x": 640,
-   "y": 440,
+   "x": 532,
+   "y": 491,
    "danger": 3,
-   "lore": "Dwarven fortress-city.",
-   "conf": "b",
-   "src": "w"
+   "lore": "Dwarven fortress-city. Ruler: King Harnoth.",
+   "conf": "a",
+   "src": "aidedd"
   },
   "citadel_felbarr": {
    "n": "Citadel Felbarr",
    "kind": "dwarfhold",
    "region": "Silver Marches",
-   "x": 600,
-   "y": 350,
+   "x": 378,
+   "y": 462,
    "danger": 3,
-   "lore": "Dwarven citadel in the Rauvin Mountains.",
-   "conf": "b",
-   "src": "w"
+   "lore": "Dwarven citadel in the Rauvin Mountains. Rulers: King Morinn and Queen Tithmel.",
+   "conf": "a",
+   "src": "aidedd"
   },
   "mithral_hall": {
    "n": "Mithral Hall",
    "kind": "dwarfhold",
    "region": "Silver Marches",
-   "x": 545,
-   "y": 395,
+   "x": 224,
+   "y": 455,
    "danger": 3,
-   "lore": "Halls of Clan Battlehammer, reclaimed from the drow and the duergar.",
-   "conf": "b",
-   "src": "w"
+   "lore": "Halls of Clan Battlehammer, reclaimed from the drow and the duergar. Ruler: Queen Dagnabbet Waybeard.",
+   "conf": "a",
+   "src": "aidedd"
   },
   "bryn_shander": {
    "n": "Bryn Shander",
    "kind": "town",
    "region": "Icewind Dale",
-   "x": 350,
-   "y": 900,
+   "x": -238,
+   "y": 550,
    "danger": 3,
    "lore": "Walled hub of Ten-Towns, home of the Speaker's hall.",
-   "conf": "b",
-   "src": "w"
+   "conf": "a",
+   "src": "aidedd"
   },
   "targos": {
    "n": "Targos",
    "kind": "town",
    "region": "Icewind Dale",
-   "x": 310,
-   "y": 925,
+   "x": -278,
+   "y": 575,
    "danger": 3,
    "lore": "Ten-Towns settlement on Lake Maer Dualdon.",
-   "conf": "c",
+   "conf": "b",
    "src": "w"
   },
   "bremen": {
    "n": "Bremen",
    "kind": "town",
    "region": "Icewind Dale",
-   "x": 325,
-   "y": 945,
+   "x": -263,
+   "y": 595,
    "danger": 3,
    "lore": "Ten-Towns settlement on Lake Maer Dualdon.",
-   "conf": "c",
+   "conf": "b",
    "src": "w"
   },
   "termalaine": {
    "n": "Termalaine",
    "kind": "town",
    "region": "Icewind Dale",
-   "x": 345,
-   "y": 935,
+   "x": -243,
+   "y": 585,
    "danger": 3,
    "lore": "Ten-Towns settlement on Lake Maer Dualdon.",
-   "conf": "c",
+   "conf": "b",
    "src": "w"
   },
   "lonelywood": {
    "n": "Lonelywood",
    "kind": "town",
    "region": "Icewind Dale",
-   "x": 360,
-   "y": 955,
+   "x": -228,
+   "y": 605,
    "danger": 3,
    "lore": "Ten-Towns settlement on Lake Maer Dualdon.",
-   "conf": "c",
+   "conf": "b",
    "src": "w"
   },
   "caer_konig": {
    "n": "Caer-Konig",
    "kind": "town",
    "region": "Icewind Dale",
-   "x": 385,
-   "y": 920,
+   "x": -203,
+   "y": 570,
    "danger": 3,
    "lore": "Ten-Towns settlement on Lac Dinneshere.",
-   "conf": "c",
+   "conf": "b",
    "src": "w"
   },
   "caer_dineval": {
    "n": "Caer-Dineval",
    "kind": "town",
    "region": "Icewind Dale",
-   "x": 395,
-   "y": 930,
+   "x": -193,
+   "y": 580,
    "danger": 3,
    "lore": "Ten-Towns settlement on Lac Dinneshere.",
-   "conf": "c",
+   "conf": "b",
    "src": "w"
   },
   "easthaven": {
    "n": "Easthaven",
    "kind": "town",
    "region": "Icewind Dale",
-   "x": 400,
-   "y": 905,
+   "x": -188,
+   "y": 555,
    "danger": 3,
    "lore": "Ten-Towns settlement on Lac Dinneshere.",
-   "conf": "c",
+   "conf": "b",
    "src": "w"
   },
   "dougans_hole": {
    "n": "Dougan's Hole",
    "kind": "town",
    "region": "Icewind Dale",
-   "x": 380,
-   "y": 880,
+   "x": -208,
+   "y": 530,
    "danger": 3,
    "lore": "Ten-Towns settlement on Lake Redwaters.",
-   "conf": "c",
+   "conf": "b",
    "src": "w"
   },
   "good_mead": {
    "n": "Good Mead",
    "kind": "town",
    "region": "Icewind Dale",
-   "x": 370,
-   "y": 865,
+   "x": -218,
+   "y": 515,
    "danger": 3,
    "lore": "Ten-Towns settlement on Lake Redwaters.",
-   "conf": "c",
+   "conf": "b",
    "src": "w"
+  },
+  "leilon": {
+   "n": "Leilon",
+   "kind": "town",
+   "region": "Sword Coast North",
+   "x": -106,
+   "y": 184,
+   "danger": 2,
+   "lore": "Town on the High Road between Waterdeep and Neverwinter, rebuilt after the Spellplague.",
+   "conf": "a",
+   "src": "aidedd"
+  },
+  "xantharls_keep": {
+   "n": "Xantharl's Keep",
+   "kind": "fort",
+   "region": "the North",
+   "x": -34,
+   "y": 441,
+   "danger": 2,
+   "lore": "Keep on the Long Road south of Mirabar, under the Marchion of Mirabar.",
+   "conf": "a",
+   "src": "aidedd"
+  },
+  "morgurs_mound": {
+   "n": "Morgur's Mound",
+   "kind": "landmark",
+   "region": "the North",
+   "x": -77,
+   "y": 402,
+   "danger": 3,
+   "lore": "Ancestral burial mound of the Uthgardt Thunderbeast tribe.",
+   "conf": "a",
+   "src": "aidedd"
+  },
+  "rivermoot": {
+   "n": "Rivermoot",
+   "kind": "ruin",
+   "region": "Silver Marches",
+   "x": 178,
+   "y": 425,
+   "danger": 3,
+   "lore": "Ruins where the Surbrin and the Rauvin meet, at the Lurkwood's south-eastern edge.",
+   "conf": "a",
+   "src": "aidedd"
+  },
+  "julkoun": {
+   "n": "Julkoun",
+   "kind": "village",
+   "region": "Delimbiyr Vale",
+   "x": 157,
+   "y": -45,
+   "danger": 2,
+   "lore": "Small walled village on the Delimbiyr Road.",
+   "conf": "a",
+   "src": "aidedd"
+  },
+  "secomber": {
+   "n": "Secomber",
+   "kind": "town",
+   "region": "Delimbiyr Vale",
+   "x": 205,
+   "y": -16,
+   "danger": 2,
+   "lore": "Town on the Delimbiyr; a halfling centre.",
+   "conf": "a",
+   "src": "aidedd"
+  },
+  "loudwater": {
+   "n": "Loudwater",
+   "kind": "town",
+   "region": "Delimbiyr Vale",
+   "x": 334,
+   "y": 47,
+   "danger": 2,
+   "lore": "Town on the Delimbiyr at the High Forest's edge.",
+   "conf": "a",
+   "src": "aidedd"
+  },
+  "llorkh": {
+   "n": "Llorkh",
+   "kind": "town",
+   "region": "Delimbiyr Vale",
+   "x": 453,
+   "y": 41,
+   "danger": 3,
+   "lore": "Mining town under the Greypeaks.",
+   "conf": "a",
+   "src": "aidedd"
+  },
+  "orlbar": {
+   "n": "Orlbar",
+   "kind": "village",
+   "region": "Delimbiyr Vale",
+   "x": 398,
+   "y": 73,
+   "danger": 2,
+   "lore": "Farming village where the Loagrann and Greyflow meet.",
+   "conf": "a",
+   "src": "aidedd"
+  },
+  "bowshot": {
+   "n": "Bowshot",
+   "kind": "village",
+   "region": "Sword Coast",
+   "x": 112,
+   "y": -112,
+   "danger": 2,
+   "lore": "Village a bow's shot from the Misty Forest, on the Trade Way.",
+   "conf": "a",
+   "src": "aidedd"
   }
  },
  "links": [
@@ -574,64 +685,64 @@
   ],
   [
    "carnath",
+   "leilon",
+   "road",
+   "High Road",
+   null
+  ],
+  [
+   "leilon",
    "neverwinter",
    "road",
    "High Road",
    null
   ],
   [
-   "carnath",
+   "neverwinter",
    "port_llast",
-   "trail",
-   "",
-   null
-  ],
-  [
-   "port_llast",
-   "neverwinter",
-   "coast",
-   "",
-   null
-  ],
-  [
-   "neverwinter",
-   "helms_hold",
-   "road",
-   "",
-   null
-  ],
-  [
-   "neverwinter",
-   "fort_locke",
    "road",
    "High Road",
    null
   ],
   [
-   "fort_locke",
-   "nightstone",
-   "trail",
-   "",
-   null
-  ],
-  [
-   "nightstone",
-   "highcliff",
-   "trail",
-   "",
-   null
-  ],
-  [
-   "highcliff",
+   "port_llast",
    "luskan",
    "road",
    "High Road",
    null
   ],
   [
+   "neverwinter",
    "helms_hold",
+   "road",
+   "",
+   null
+  ],
+  [
+   "leilon",
+   "highcliff",
+   "coast",
+   "",
+   null
+  ],
+  [
+   "leilon",
+   "fort_locke",
+   "trail",
+   "",
+   null
+  ],
+  [
+   "leilon",
    "tower_storms",
    "coast",
+   "",
+   null
+  ],
+  [
+   "waterdeep",
+   "nightstone",
+   "trail",
    "",
    null
   ],
@@ -640,14 +751,14 @@
    "cragmaw_hideout",
    "trail",
    "Triboar Trail",
-   80
+   null
   ],
   [
    "cragmaw_hideout",
    "phandalin",
    "trail",
    "",
-   55
+   null
   ],
   [
    "cragmaw_hideout",
@@ -777,15 +888,71 @@
   ],
   [
    "longsaddle",
+   "xantharls_keep",
+   "road",
+   "Long Road",
+   null
+  ],
+  [
+   "xantharls_keep",
    "mirabar",
    "road",
    "Long Road",
    null
   ],
   [
+   "xantharls_keep",
+   "morgurs_mound",
+   "wild",
+   "",
+   null
+  ],
+  [
    "waterdeep",
    "daggerford",
    "road",
+   "High Road",
+   null
+  ],
+  [
+   "daggerford",
+   "bowshot",
+   "road",
+   "Trade Way",
+   null
+  ],
+  [
+   "daggerford",
+   "julkoun",
+   "road",
+   "Delimbiyr Road",
+   null
+  ],
+  [
+   "julkoun",
+   "secomber",
+   "road",
+   "Delimbiyr Road",
+   null
+  ],
+  [
+   "secomber",
+   "loudwater",
+   "road",
+   "Delimbiyr Road",
+   null
+  ],
+  [
+   "loudwater",
+   "llorkh",
+   "road",
+   "Delimbiyr Road",
+   null
+  ],
+  [
+   "loudwater",
+   "orlbar",
+   "trail",
    "",
    null
   ],
@@ -839,17 +1006,24 @@
    null
   ],
   [
-   "silverymoon",
    "nesme",
+   "rivermoot",
+   "trail",
+   "",
+   null
+  ],
+  [
+   "rivermoot",
+   "silverymoon",
    "road",
    "",
    null
   ],
   [
-   "mirabar",
-   "silverymoon",
+   "rivermoot",
+   "mithral_hall",
    "trail",
-   "Northern Means",
+   "",
    null
   ],
   [
@@ -878,7 +1052,7 @@
    "lurkwood_forge",
    "forest",
    "",
-   null
+   24
   ],
   [
    "lurkwood_forge",
@@ -890,6 +1064,13 @@
   [
    "lurkwood_forge",
    "mirabar",
+   "trail",
+   "Lurkwood road",
+   null
+  ],
+  [
+   "lurkwood_forge",
+   "rivermoot",
    "trail",
    "Lurkwood road",
    null
@@ -1008,12 +1189,6 @@
    "Fiefdom of the Auck family."
   ],
   [
-   "Leilon",
-   "town",
-   "Sword Coast North",
-   "Town rebuilt after the Spellplague."
-  ],
-  [
    "Ieirithymbul",
    "village",
    "Sword Mountains",
@@ -1038,12 +1213,6 @@
    "Silmerhelve country retreat."
   ],
   [
-   "Morgur's Mound",
-   "mound",
-   "Sword Coast North",
-   "Ancestral mound of the Thunderbeast tribe."
-  ],
-  [
    "Nandar Keep",
    "keep",
    "Sword Coast North",
@@ -1060,12 +1229,6 @@
    "keep",
    "Sword Coast North",
    "Ancient Illefarn keep."
-  ],
-  [
-   "Xantharl's Keep",
-   "keep",
-   "Mirabar",
-   "Ruined keep under the Marchion of Mirabar."
   ],
   [
    "Torzac",
@@ -1146,36 +1309,6 @@
    "Where the Delimbiyr meets the sea."
   ],
   [
-   "Secomber",
-   "town",
-   "Delimbiyr Vale",
-   "Town on the lower Delimbiyr; halfling centre."
-  ],
-  [
-   "Loudwater",
-   "town",
-   "Delimbiyr Vale",
-   "Town by the river."
-  ],
-  [
-   "Llorkh",
-   "town",
-   "Delimbiyr Vale",
-   "Mining town."
-  ],
-  [
-   "Orlbar",
-   "village",
-   "Delimbiyr Vale",
-   "Farming village where the Loagrann and Greyflow meet."
-  ],
-  [
-   "Julkoun",
-   "village",
-   "Delimbiyr Vale",
-   "Small walled village."
-  ],
-  [
    "Hellgate Keep",
    "fort",
    "Delimbiyr Vale",
@@ -1186,12 +1319,6 @@
    "pass",
    "Delimbiyr Vale",
    "The only wagon route through the Greypeaks."
-  ],
-  [
-   "Lurkwood",
-   "forest",
-   "Sword Coast",
-   "Forest of the Chill mercenaries; wiki gives no position."
   ],
   [
    "Trollbark Forest",
@@ -1234,12 +1361,6 @@
    "ruin",
    "Sword Coast",
    "Ruins along the coast."
-  ],
-  [
-   "Bowshot",
-   "village",
-   "Sword Coast",
-   "Village a bow's shot from the Misty Forest."
   ]
  ]
 }
